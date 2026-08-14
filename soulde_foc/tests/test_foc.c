@@ -604,6 +604,45 @@ int main(void) {
 	assert(cancelled_detection_foc.manager.detection_state == DETECT_CANCELLED);
 	assert(!test_pwm_enabled);
 
+	foc_config_t inductance_config = detection_config;
+	inductance_config.detection_inductance_step_time = 0.001f;
+	inductance_config.detection_inductance_cycles = 2U;
+	inductance_config.detection_min_didt = 100.0f;
+	foc_t inductance_foc;
+	assert(foc_init(&inductance_foc, &inductance_config));
+	assert(request_parameter_detection(&inductance_foc,
+			DETECT_PARAMETER_INDUCTANCE));
+	motor_process(&inductance_foc, 0.001f);
+	motor_process(&inductance_foc, 0.001f);
+	assert(inductance_foc.manager.detection_state == DETECT_INDUCTANCE);
+	for (uint32_t i = 0U; i < 8U; i++) {
+		bool q_axis = inductance_foc.manager.detection_axis != 0U;
+		float current = q_axis ? inductance_foc.state.iq_set :
+				inductance_foc.state.id_set;
+		float previous = inductance_foc.manager.detection_previous_current;
+		float inductance = q_axis ? 20.0e-6f : 10.0e-6f;
+		float voltage = inductance_config.motor_resistance * current +
+				inductance * (current - previous) /
+				inductance_config.detection_inductance_step_time;
+		if (q_axis) {
+			inductance_foc.state.iq = current;
+			inductance_foc.state.vq = voltage;
+		} else {
+			inductance_foc.state.id = current;
+			inductance_foc.state.vd = voltage;
+		}
+		motor_process(&inductance_foc, 0.001f);
+	}
+	assert(inductance_foc.manager.detection_state == DETECT_SALIENCY);
+	motor_process(&inductance_foc, 0.001f);
+	motor_process(&inductance_foc, 0.001f);
+	motor_process(&inductance_foc, 0.001f);
+	const detection_result_t *inductance_result =
+			get_parameter_detection_result(&inductance_foc);
+	assert(inductance_result->success);
+	assert(near(inductance_result->motor_ld, 10.0e-6f));
+	assert(near(inductance_result->motor_lq, 20.0e-6f));
+
 	foc_t failed_foc;
 	test_calibration_allowed = false;
 	assert(!foc_init(&failed_foc, &config));

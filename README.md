@@ -378,25 +378,34 @@ HFI 启动现已拆分为 `PRECHECK → SETTLE → SCAN → RESOLVE_POLARITY →
 - Hall 运行期边沿插值、非法跳变诊断及 observer 接管验证；
 - 相线断线、MOS 异常等更完整的诊断功能。
 
-当前已包含顶层运行状态机、sensorless/HFI 细分启动状态机和在线电阻检测；其余检测字段仍在
+当前已包含顶层运行状态机、sensorless/HFI 细分启动状态机和在线电阻、`Ld/Lq` 检测；其余检测字段仍在
 迁移。绘图诊断不实现。HFI V2/V4 因为与“低侧分流、仅 V0”的硬件边界冲突而明确不实现；
 不能把当前库视为包含所有硬件采样方式的完整 VESC 功能集。
 
-### 在线电阻检测
+### 在线电阻与电感检测
 
 在线检测只能从 `MOTOR_DISABLED` 请求，目前首个可执行字段是电机相电阻：
 
 ```c
 request_parameter_detection(&motor_foc, DETECT_PARAMETER_RESISTANCE);
+request_parameter_detection(&motor_foc,
+		DETECT_PARAMETER_RESISTANCE | DETECT_PARAMETER_INDUCTANCE);
 cancel_parameter_detection(&motor_foc);
 const detection_result_t *result =
 		get_parameter_detection_result(&motor_foc);
 ```
 
-流程为 `PRECHECK → RESISTANCE_SETTLE → RESISTANCE_MEASURE → VALIDATE → PERSIST → COMPLETE`。
+电阻流程为 `PRECHECK → RESISTANCE_SETTLE → RESISTANCE_MEASURE`，电感流程为
+`INDUCTANCE(d/q) → SALIENCY`，之后统一进入 `VALIDATE → PERSIST → COMPLETE`。
 检测使用固定电角度 d 轴电流并对 `abs(Vd/Id)` 多次平均。结果先写入独立候选结构，不修改只读
 运行配置。平台 `persist_detected_parameters()` 返回成功后才设置 `result->success`；应用应把
 候选字段写回自己的 `host_parameters_t` 存储，并在下次 `foc_init()` 时生效。取消会立即清零
-目标并关闭 PWM。当前请求包含尚未实现的检测字段时会被拒绝，而不是假装检测成功。
+目标并关闭 PWM。
+
+`Ld/Lq` 在锁定电角度下分别施加多周期上升/下降电流阶跃，按
+`L = abs((Vaxis - R·Iaxis) / (dIaxis/dt))` 计算并过滤无效样本。若同一次请求包含电阻检测，
+电感步骤使用刚得到的候选电阻；否则使用当前配置电阻。`Ld/Lq` 分别保留，因此其差值可直接
+用于凸极性和 HFI 适用性判断。当前请求包含磁链、Hall 或 encoder 等尚未实现字段时会明确
+返回失败，而不是假装检测成功。
 
 本项目的裁剪来源为 GPL-3.0 的 VESC firmware，因此本仓库同样采用 GPL-3.0-or-later。

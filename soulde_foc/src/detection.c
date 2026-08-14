@@ -25,7 +25,8 @@ static void fail_detection(foc_t *foc, fault_code_t fault) {
 }
 
 bool request_parameter_detection(foc_t *foc, uint32_t fields) {
-	const uint32_t supported = DETECT_PARAMETER_RESISTANCE;
+	const uint32_t supported = DETECT_PARAMETER_RESISTANCE |
+			DETECT_PARAMETER_INDUCTANCE;
 	if (foc == NULL || !foc->initialized || foc->fault != FAULT_NONE ||
 			foc->manager.state != MOTOR_DISABLED || fields == 0U ||
 			(fields & ~supported) != 0U) {
@@ -36,6 +37,21 @@ bool request_parameter_detection(foc_t *foc, uint32_t fields) {
 	foc->manager.detection_result.requested_fields = fields;
 	foc->manager.pending_events |= MOTOR_EVENT_DETECT;
 	return true;
+}
+
+static void begin_inductance_detection(foc_t *foc) {
+	foc->manager.detection_sum = 0.0f;
+	foc->manager.detection_sum_secondary = 0.0f;
+	foc->manager.detection_samples = 0U;
+	foc->manager.detection_samples_secondary = 0U;
+	foc->manager.detection_cycles = 0U;
+	foc->manager.detection_axis = 0U;
+	foc->manager.detection_step_high = true;
+	foc->manager.detection_previous_current = 0.0f;
+	foc->state.id_set = fminf(foc->config.detection_inductance_current,
+			foc->state.current_limit);
+	foc->state.iq_set = 0.0f;
+	enter_detection_state(foc, DETECT_INDUCTANCE);
 }
 
 void cancel_parameter_detection(foc_t *foc) {
@@ -85,11 +101,17 @@ void process_parameter_detection(foc_t *foc, float dt, bool cancel) {
 			break;
 		}
 		foc->state.bus_voltage = bus_voltage;
-		foc->state.id_set = fminf(foc->config.detection_resistance_current,
-				foc->state.current_limit);
-		foc->state.iq_set = 0.0f;
 		foc->run_state = RUN_STATE_RUNNING;
-		enter_detection_state(foc, DETECT_RESISTANCE_SETTLE);
+		if ((foc->manager.detection_result.requested_fields &
+				DETECT_PARAMETER_RESISTANCE) != 0U) {
+			foc->state.id_set = fminf(
+					foc->config.detection_resistance_current,
+					foc->state.current_limit);
+			foc->state.iq_set = 0.0f;
+			enter_detection_state(foc, DETECT_RESISTANCE_SETTLE);
+		} else {
+			begin_inductance_detection(foc);
+		}
 		break;
 	}
 	case DETECT_RESISTANCE_SETTLE:
@@ -117,15 +139,104 @@ void process_parameter_detection(foc_t *foc, float dt, bool cancel) {
 					(float)foc->manager.detection_samples;
 			foc->manager.detection_result.valid_fields |=
 					DETECT_PARAMETER_RESISTANCE;
-			stop_detection_output(foc);
-			enter_detection_state(foc, DETECT_VALIDATE);
+			if ((foc->manager.detection_result.requested_fields &
+					DETECT_PARAMETER_INDUCTANCE) != 0U) {
+				begin_inductance_detection(foc);
+			} else {
+				stop_detection_output(foc);
+				enter_detection_state(foc, DETECT_VALIDATE);
+			}
 		}
 		break;
+	case DETECT_INDUCTANCE:
+		if (foc->manager.detection_state_time >=
+				foc->config.detection_inductance_step_time) {
+			bool q_axis = foc->manager.detection_axis != 0U;
+			float current = q_axis ? foc->state.iq : foc->state.id;
+			float voltage = q_axis ? foc->state.vq : foc->state.vd;
+			float resistance =
+					(foc->manager.detection_result.valid_fields &
+					DETECT_PARAMETER_RESISTANCE) != 0U ?
+					foc->manager.detection_result.motor_resistance :
+					foc->config.motor_resistance;
+			float di_dt = (current -
+					foc->manager.detection_previous_current) /
+					foc->config.detection_inductance_step_time;
+			float inductance = fabsf((voltage - resistance * current) / di_dt);
+			if (isfinite(inductance) &&
+					fabsf(di_dt) >= foc->config.detection_min_didt &&
+					inductance > 0.0f &&
+					inductance <= foc->config.detection_max_inductance) {
+				if (q_axis) {
+					foc->manager.detection_sum_secondary += inductance;
+					foc->manager.detection_samples_secondary++;
+				} else {
+					foc->manager.detection_sum += inductance;
+					foc->manager.detection_samples++;
+				}
+			}
+			foc->manager.detection_previous_current = current;
+			foc->manager.detection_step_high =
+					!foc->manager.detection_step_high;
+			float target = foc->manager.detection_step_high ?
+					fminf(foc->config.detection_inductance_current,
+					foc->state.current_limit) : 0.0f;
+			foc->state.id_set = q_axis ? 0.0f : target;
+			foc->state.iq_set = q_axis ? target : 0.0f;
+			foc->manager.detection_cycles++;
+			foc->manager.detection_state_time = 0.0f;
+			if (foc->manager.detection_cycles >=
+					2U * foc->config.detection_inductance_cycles) {
+				if (!q_axis) {
+					foc->manager.detection_axis = 1U;
+					foc->manager.detection_cycles = 0U;
+					foc->manager.detection_step_high = true;
+					foc->manager.detection_previous_current = 0.0f;
+					foc->state.id_set = 0.0f;
+					foc->state.iq_set = fminf(
+							foc->config.detection_inductance_current,
+							foc->state.current_limit);
+				} else if (foc->manager.detection_samples > 0U &&
+						foc->manager.detection_samples_secondary > 0U) {
+					foc->manager.detection_result.motor_ld =
+							foc->manager.detection_sum /
+							(float)foc->manager.detection_samples;
+					foc->manager.detection_result.motor_lq =
+							foc->manager.detection_sum_secondary /
+							(float)foc->manager.detection_samples_secondary;
+					foc->manager.detection_result.valid_fields |=
+							DETECT_PARAMETER_INDUCTANCE;
+					stop_detection_output(foc);
+					enter_detection_state(foc, DETECT_SALIENCY);
+				} else {
+					fail_detection(foc, FAULT_DETECTION_FAILED);
+				}
+			}
+		}
+		break;
+	case DETECT_SALIENCY:
+		if (!isfinite(foc->manager.detection_result.motor_ld) ||
+				!isfinite(foc->manager.detection_result.motor_lq) ||
+				foc->manager.detection_result.motor_ld <= 0.0f ||
+				foc->manager.detection_result.motor_lq <= 0.0f ||
+				foc->manager.detection_result.motor_ld >
+				foc->config.detection_max_inductance ||
+				foc->manager.detection_result.motor_lq >
+				foc->config.detection_max_inductance) {
+			fail_detection(foc, FAULT_DETECTION_FAILED);
+			break;
+		}
+		enter_detection_state(foc, DETECT_VALIDATE);
+		break;
 	case DETECT_VALIDATE:
-		if (!isfinite(foc->manager.detection_result.motor_resistance) ||
+		if (((foc->manager.detection_result.requested_fields &
+				DETECT_PARAMETER_RESISTANCE) != 0U &&
+				(!isfinite(foc->manager.detection_result.motor_resistance) ||
 				foc->manager.detection_result.motor_resistance <= 0.0f ||
 				foc->manager.detection_result.motor_resistance >
-				foc->config.detection_max_resistance) {
+				foc->config.detection_max_resistance)) ||
+				foc->manager.detection_result.valid_fields !=
+				foc->manager.detection_result.requested_fields) {
 			fail_detection(foc, FAULT_DETECTION_FAILED);
 			break;
 		}

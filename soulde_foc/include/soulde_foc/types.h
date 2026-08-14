@@ -227,6 +227,11 @@ typedef struct {
 	float detection_measure_time;
 	float detection_min_current;
 	float detection_max_resistance;
+	float detection_inductance_current;
+	float detection_inductance_step_time;
+	float detection_min_didt;
+	float detection_max_inductance;
+	uint16_t detection_inductance_cycles;
 } foc_config_t;
 
 typedef struct {
@@ -329,7 +334,13 @@ typedef struct {
 	float hfi_observer_blend;
 	float detection_state_time;
 	float detection_sum;
+	float detection_sum_secondary;
+	float detection_previous_current;
 	uint32_t detection_samples;
+	uint32_t detection_samples_secondary;
+	uint16_t detection_cycles;
+	uint8_t detection_axis;
+	bool detection_step_high;
 	detection_result_t detection_result;
 	uint16_t sensor_valid_samples;
 	uint8_t hall_state;

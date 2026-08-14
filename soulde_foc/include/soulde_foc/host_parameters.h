@@ -83,6 +83,11 @@ typedef struct {
 	float detection_measure_time;
 	float detection_min_current;
 	float detection_max_resistance;
+	float detection_inductance_current;
+	float detection_inductance_step_time;
+	float detection_min_didt;
+	float detection_max_inductance;
+	uint16_t detection_inductance_cycles;
 } host_parameters_t;
 
 void host_parameters_default(host_parameters_t *parameters);

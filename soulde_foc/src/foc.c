@@ -148,6 +148,11 @@ void foc_default_config(foc_config_t *config) {
 	config->detection_measure_time = 0.2f;
 	config->detection_min_current = 0.5f;
 	config->detection_max_resistance = 10.0f;
+	config->detection_inductance_current = 3.0f;
+	config->detection_inductance_step_time = 0.002f;
+	config->detection_min_didt = 100.0f;
+	config->detection_max_inductance = 0.1f;
+	config->detection_inductance_cycles = 8U;
 }
 
 bool foc_init(foc_t *foc, const foc_config_t *config) {
@@ -192,7 +197,10 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 		config->hfi_enter_time, config->hfi_exit_time, config->hfi_blend_time,
 		config->detection_resistance_current, config->detection_settle_time,
 		config->detection_measure_time, config->detection_min_current,
-		config->detection_max_resistance
+		config->detection_max_resistance,
+		config->detection_inductance_current,
+		config->detection_inductance_step_time, config->detection_min_didt,
+		config->detection_max_inductance
 	};
 	if (!all_finite(values, sizeof(values) / sizeof(values[0])) ||
 			config->decoupling_mode < DECOUPLING_DISABLED ||
@@ -275,7 +283,13 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 			config->detection_min_current <= 0.0f ||
 			config->detection_min_current >
 			config->detection_resistance_current ||
-			config->detection_max_resistance <= 0.0f) {
+			config->detection_max_resistance <= 0.0f ||
+			config->detection_inductance_current <= 0.0f ||
+			config->detection_inductance_current > config->max_current ||
+			config->detection_inductance_step_time <= 0.0f ||
+			config->detection_min_didt <= 0.0f ||
+			config->detection_max_inductance <= 0.0f ||
+			config->detection_inductance_cycles == 0U) {
 		return false;
 	}
 

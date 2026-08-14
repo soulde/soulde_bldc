@@ -101,6 +101,11 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->detection_measure_time = 0.2f;
 	parameters->detection_min_current = 0.5f;
 	parameters->detection_max_resistance = 10.0f;
+	parameters->detection_inductance_current = 3.0f;
+	parameters->detection_inductance_step_time = 0.002f;
+	parameters->detection_min_didt = 100.0f;
+	parameters->detection_max_inductance = 0.1f;
+	parameters->detection_inductance_cycles = 8U;
 }
 
 bool host_parameters_validate(const host_parameters_t *parameters) {
@@ -149,7 +154,11 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 		parameters->detection_settle_time,
 		parameters->detection_measure_time,
 		parameters->detection_min_current,
-		parameters->detection_max_resistance
+		parameters->detection_max_resistance,
+		parameters->detection_inductance_current,
+		parameters->detection_inductance_step_time,
+		parameters->detection_min_didt,
+		parameters->detection_max_inductance
 	};
 
 	return all_finite(values, sizeof(values) / sizeof(values[0])) &&
@@ -240,7 +249,13 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->detection_min_current > 0.0f &&
 			parameters->detection_min_current <=
 			parameters->detection_resistance_current &&
-			parameters->detection_max_resistance > 0.0f;
+			parameters->detection_max_resistance > 0.0f &&
+			parameters->detection_inductance_current > 0.0f &&
+			parameters->detection_inductance_current <= parameters->max_current &&
+			parameters->detection_inductance_step_time > 0.0f &&
+			parameters->detection_min_didt > 0.0f &&
+			parameters->detection_max_inductance > 0.0f &&
+			parameters->detection_inductance_cycles > 0U;
 }
 
 bool apply_host_parameters(foc_config_t *config,
@@ -326,6 +341,14 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.detection_measure_time = parameters->detection_measure_time;
 	updated.detection_min_current = parameters->detection_min_current;
 	updated.detection_max_resistance = parameters->detection_max_resistance;
+	updated.detection_inductance_current =
+			parameters->detection_inductance_current;
+	updated.detection_inductance_step_time =
+			parameters->detection_inductance_step_time;
+	updated.detection_min_didt = parameters->detection_min_didt;
+	updated.detection_max_inductance = parameters->detection_max_inductance;
+	updated.detection_inductance_cycles =
+			parameters->detection_inductance_cycles;
 	*config = updated;
 	return true;
 }

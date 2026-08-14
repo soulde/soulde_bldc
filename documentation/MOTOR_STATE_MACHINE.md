@@ -76,6 +76,8 @@ FAULT_LATCHED ── clear + safe ─→ DISABLED
 
 ### Encoder
 
+目标完整流程：
+
 ```text
 ENCODER_CHECK
 → 检查机械角度有效
@@ -85,10 +87,16 @@ ENCODER_CHECK
 → ENABLED
 ```
 
-绝对编码器不要求 index。增量编码器若尚未找到 index，可选择拒绝启动，或者进入 sensorless
-开环启动并在 observer 稳定后同步计数；策略由配置决定。
+绝对编码器不要求 index。增量编码器的 index 搜索和无 index 启动策略属于后续扩展，当前没有
+对应配置字段。
+
+当前实现的是绝对机械角有效性检查：启动期间强制零转矩，机械角连续有限达到配置次数后进入
+`ENABLED`，超时锁存 `FAULT_ENCODER_INVALID`。增量 index 搜索、运行期丢失诊断和 observer
+接管验证尚未实现。
 
 ### Hall
+
+目标完整流程：
 
 ```text
 HALL_CHECK
@@ -99,8 +107,8 @@ HALL_CHECK
 → ENABLED
 ```
 
-非法状态 0/7、非相邻跳变或超时触发传感器故障。扇区间使用边沿时间估算电角速度并插值，
-高速逐渐交给 observer。
+完整版本应把非法状态 0/7、非相邻跳变或超时作为传感器故障，并使用边沿时间估算扇区间速度
+和插值，高速再逐渐交给 observer；这些运行期能力尚未全部实现。
 
 当前实现到 `HALL_CHECK`：要求合法 Hall 状态连续稳定达到配置次数，启动检查期间强制零转矩，
 并提供超时故障。边沿插值、非相邻跳变诊断和 observer 接管验证仍待实现。
@@ -325,7 +333,7 @@ bootloader 不属于本 FOC 库，但必须遵守：最早读取、匹配完整 
 ## 停机流程
 
 ```text
-收到 stop/release
+收到 stop
 → 冻结外环积分器
 → Iq/Id 按斜率降至零
 → 保持 PWM 一段 current-off delay
@@ -338,21 +346,14 @@ bootloader 不属于本 FOC 库，但必须遵守：最早读取、匹配完整 
 
 ## 在线参数检测状态机
 
-检测只能从 `DISABLED` 进入。结果写入独立候选结构，不直接修改当前配置：
+检测只能从 `DISABLED` 进入。结果写入 `detection_result_t` 独立候选结构，不直接修改当前配置：
 
 当前已经实现公共请求/取消/查询接口、顶层 `MOTOR_DETECTING` 接入、候选结果、持久化确认，
-以及电阻、`Ld/Lq`、磁链、Hall table 和 encoder 检测。电感步骤在 d、q 轴分别进行多周期双向电流阶跃，过滤过小
-`di/dt` 和越界样本，再进入 `SALIENCY` 交叉检查。磁链步骤执行开环升速、稳定和稳态电压
-方程平均。Hall 步骤对六个合法状态累计电角度圆周均值，并检查扇区唯一性和样本覆盖。
-encoder 步骤执行对齐和已知电气行程旋转，由展开后的机械行程检测方向、极对数和电角 offset。
-
-```c
-typedef struct {
-	host_parameters_t parameters;
-	uint32_t valid_fields;
-	parameter_detection_result_t result;
-} parameter_candidate_t;
-```
+以及电阻、`Ld/Lq`、磁链、Hall table 和 encoder 检测。电感步骤在 d、q 轴分别进行多周期
+双向电流阶跃，过滤过小 `di/dt` 和越界样本，再进入 `SALIENCY` 交叉检查。磁链步骤执行开环
+升速、稳定和稳态电压方程平均。Hall 步骤对六个合法状态累计电角度圆周均值，并检查扇区
+唯一性和样本覆盖。encoder 步骤执行对齐和已知电气行程旋转，由展开后的机械行程检测方向、
+极对数和电角 offset。
 
 检测流程：
 
@@ -366,8 +367,8 @@ DETECT_PRECHECK
 → DETECT_ENCODER（可选）
 → DETECT_VALIDATE
 → DETECT_PERSIST
-→ DETECT_APPLY
-→ DISABLED
+→ DETECT_COMPLETE
+→ MOTOR_DISABLED
 ```
 
 ### 检测步骤
@@ -379,25 +380,28 @@ DETECT_PRECHECK
 - Hall table：缓慢开环旋转，记录六个 Hall 状态对应的电角区间；
 - Encoder：固定/旋转电角度，计算方向、极对数和电角 offset。
 
-任何步骤失败都关闭 PWM、丢弃候选结果并保留原参数。只有所有请求字段通过交叉检查且应用层
-确认持久化成功后，才允许 `DETECT_APPLY`。应用层负责 Flash/EEPROM，库通过 weak hook 请求
-保存并接收成功/失败结果。
+任何步骤失败都关闭 PWM 并保留原配置；候选结构可能保留已完成字段用于诊断，但 `success`
+保持 `false`。只有所有请求字段通过交叉检查且应用层 weak
+`persist_detected_parameters()` 返回成功，状态才进入 `DETECT_COMPLETE`。应用层负责按
+`valid_fields` 合并并保存 `host_parameters_t`，新参数在下一次 `foc_init()` 时生效。
 
 ## 故障与恢复
 
-故障锁存记录第一个根因，并可附加发生状态和检测步骤：
+当前故障锁存记录第一个根因。已经接入的故障包括：
 
 ```text
 欠压、过压、相过流、测量无效
-Hall 非法跳变、encoder 丢失
-observer 失锁、HFI 无有效响应
-启动超时、检测超时、持久化失败
+Hall/encoder 启动无效、HFI 无有效响应
+sensorless/HFI 启动超时、检测失败、持久化失败
 ```
 
-清除故障必须满足 PWM 已关闭、运行状态为停止、母线电压正常。传感器和检测类故障还需重新
-执行相应 precheck，不能只清故障码后直接恢复 PWM。
+Hall 非法跳变、encoder 运行期丢失、observer 运行期失锁以及相线/MOS 诊断尚未实现，不能把
+它们视为已有故障保护。
 
-## 建议的数据结构
+清除故障必须满足 PWM 已关闭、运行状态为停止、母线电压正常。清除传感器类故障后，下一次
+启动仍会重新执行 encoder/Hall/HFI 对应的启动检查。
+
+## 核心数据结构
 
 ```c
 typedef enum {
@@ -418,23 +422,26 @@ typedef struct {
 	hfi_start_state_t hfi_start_state;
 	detection_state_t detection_state;
 	float state_time;
-	uint32_t events;
-	parameter_candidate_t candidate;
+	uint32_t pending_events;
+	detection_result_t detection_result;
 } motor_manager_t;
 ```
+
+以上仅展示状态关联，完整运行字段以 `types.h` 为准。
 
 所有计时使用调用方提供的 `dt`，不在库内依赖操作系统 tick。ISR 和慢状态机之间只交换固定
 大小的快照和事件位，不使用动态内存。
 
-## 实现顺序
+## 迁移状态
 
-当前完成第 1、2、4、5 步，以及第 3 步中的 encoder/Hall 启动有效性检查。
+当前完成顶层状态机、sensorless 启动、HFI 启动与 observer 双向切换，以及电阻、`Ld/Lq`、
+磁链、Hall table、encoder 参数检测。encoder/Hall 启动目前完成基础有效性检查，运行期插值、
+非法跳变/丢失诊断和 observer 接管验证仍未完成。
 
-1. 引入顶层状态、事件和 `motor_process()`，保持现有控制功能不变；
-2. 实现 DISABLED、ENABLED、STOPPING、BOOT、FAULT_LATCHED；
-3. 实现 encoder/Hall 启动与传感器故障；
-4. 实现 sensorless 开环启动、observer validate 和 blend；
-5. 实现 HFI 扫描、极性判断、跟踪和切换；
-6. 实现电阻、`Ld/Lq`、磁链检测；
-7. 实现 Hall/encoder 自动检测；
-8. 接入应用层持久化确认和完整故障测试。
+- 已完成：顶层运行、软停止、BOOT、故障锁存；
+- 已完成：sensorless 开环启动、observer validate 和 blend；
+- 已完成：HFI 扫描、极性结果消费、验证、跟踪和 observer 双向切换；
+- 已完成：电阻、`Ld/Lq`、磁链、Hall table 和 encoder 自动检测；
+- 已完成：应用层候选参数持久化确认接口；
+- 部分完成：encoder/Hall 启动与传感器故障；
+- 未完成：完整运行期传感器诊断、相线/MOS 诊断、offset 慢跟踪、MTPA 和弱磁。

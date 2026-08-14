@@ -381,6 +381,7 @@ HFI 启动现已拆分为 `PRECHECK → SETTLE → SCAN → RESOLVE_POLARITY →
 
 - 停止状态下的 offset 慢跟踪；
 - MTPA 和弱磁；
+- Encoder 增量 index 搜索、运行期丢失诊断及 observer 接管验证；
 - Hall 运行期边沿插值、非法跳变诊断及 observer 接管验证；
 - 相线断线、MOS 异常等更完整的诊断功能。
 

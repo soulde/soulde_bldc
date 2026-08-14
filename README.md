@@ -330,6 +330,11 @@ HFI 启动现已拆分为 `PRECHECK → SETTLE → SCAN → RESOLVE_POLARITY →
 计算仍在快速 ISR 内完成，慢状态机只消费 `hfi_ready` 和响应结果。响应二次谐波必须连续超过
 `hfi_response_min`，否则禁止恢复用户 `Iq`。稳定超时、启动总超时和无响应分别锁存明确故障。
 
+进入 `TRACK` 后使用 `hfi_exit_speed/hfi_exit_time` 判断切向 observer，使用更低的
+`hfi_enter_speed/hfi_enter_time` 判断切回 HFI。两条速度阈值形成迟滞区，切换均经过
+`hfi_blend_time` 最短圆周角度混合。切向 observer 时若磁链失效会取消切换；纯 observer 状态
+关闭 HFI 注入，切回 HFI 的 blend 阶段重新开启注入。
+
 ### 与 soulde_bldc 的一致性边界
 
 当前已经逐项对齐：
@@ -367,7 +372,6 @@ HFI 启动现已拆分为 `PRECHECK → SETTLE → SCAN → RESOLVE_POLARITY →
 - 停止状态下的 offset 慢跟踪；
 - MTPA 和弱磁；
 - 电机参数、Hall table 和编码器参数的在线自动检测；
-- HFI 与 observer 的运行期双向迟滞切换子状态；
 - Hall 运行期边沿插值、非法跳变诊断及 observer 接管验证；
 - 相线断线、MOS 异常等更完整的诊断功能。
 

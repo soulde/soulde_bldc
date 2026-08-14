@@ -249,12 +249,11 @@ bool update_rotor_estimation(foc_t *foc, float dt) {
 		break;
 	}
 	case ANGLE_SOURCE_HFI:
-		if (foc->state.hfi_ready && fabsf(foc->state.observer_pll_speed) <
-				foc->config.hfi_max_electrical_speed) {
-			float blend = fabsf(foc->state.observer_pll_speed) /
-					foc->config.hfi_max_electrical_speed;
+		if (foc->state.hfi_ready &&
+				foc->manager.hfi_observer_blend < 1.0f) {
 			selected_phase = blend_phase(foc->state.hfi_angle,
-					foc->state.observer_phase, blend);
+					foc->state.observer_phase,
+					foc->manager.hfi_observer_blend);
 		}
 		break;
 	case ANGLE_SOURCE_SENSORLESS:
@@ -274,7 +273,9 @@ void apply_hfi_injection(foc_t *foc) {
 			foc->manager.hfi_start_state == HFI_START_VALIDATE);
 	bool tracking_injection = foc != NULL &&
 			foc->manager.state == MOTOR_ENABLED &&
-			foc->manager.hfi_start_state == HFI_START_TRACK;
+			(foc->manager.hfi_start_state == HFI_START_TRACK ||
+			foc->manager.hfi_start_state == HFI_START_BLEND_TO_OBSERVER ||
+			foc->manager.hfi_start_state == HFI_START_BLEND_TO_HFI);
 	if (foc == NULL || foc->config.angle_source != ANGLE_SOURCE_HFI ||
 			(!startup_injection && !tracking_injection) ||
 			foc->control_mode == CONTROL_MODE_HANDBRAKE ||

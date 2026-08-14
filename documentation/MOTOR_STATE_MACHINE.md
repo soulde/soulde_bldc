@@ -271,7 +271,8 @@ HFI 响应失效时禁止切回。
 
 当前已经接入 `PRECHECK、SETTLE、SCAN、RESOLVE_POLARITY、VALIDATE、TRACK`。正负注入、
 谐波计算以及极性结果由快速 ISR 产生；慢状态机负责调制余量检查、稳定计时、响应二次谐波
-连续验证、超时和恢复用户转矩。运行期 HFI/observer 双向迟滞 blend 尚待实现。
+连续验证、超时和恢复用户转矩。运行期 `BLEND_TO_OBSERVER、OBSERVER、BLEND_TO_HFI` 也已
+实现，使用独立进入/退出阈值和持续时间，并在切换期间保持备用角度源更新。
 
 ## ENABLED 内部控制模式
 
@@ -421,8 +422,7 @@ typedef struct {
 
 ## 实现顺序
 
-当前完成第 1、2、4 步、第 3 步中的 encoder/Hall 启动有效性检查，以及第 5 步的 HFI 启动、
-扫描、极性结果消费、验证和 TRACK；HFI/observer 运行期双向切换仍待实现。
+当前完成第 1、2、4、5 步，以及第 3 步中的 encoder/Hall 启动有效性检查。
 
 1. 引入顶层状态、事件和 `motor_process()`，保持现有控制功能不变；
 2. 实现 DISABLED、ENABLED、STOPPING、BOOT、FAULT_LATCHED；

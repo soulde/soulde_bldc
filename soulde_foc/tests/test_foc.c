@@ -487,6 +487,11 @@ int main(void) {
 	hfi_config.hfi_validate_time = 0.002f;
 	hfi_config.hfi_start_timeout = 0.05f;
 	hfi_config.hfi_response_min = 0.1f;
+	hfi_config.hfi_enter_speed = 100.0f;
+	hfi_config.hfi_exit_speed = 200.0f;
+	hfi_config.hfi_enter_time = 0.002f;
+	hfi_config.hfi_exit_time = 0.002f;
+	hfi_config.hfi_blend_time = 0.003f;
 	foc_t hfi_foc;
 	test_bus_voltage = 48.0f;
 	assert(foc_init(&hfi_foc, &hfi_config));
@@ -513,6 +518,26 @@ int main(void) {
 	assert(hfi_foc.manager.hfi_start_state == HFI_START_TRACK);
 	assert(get_motor_state(&hfi_foc) == MOTOR_ENABLED);
 	assert(near(hfi_foc.state.iq_set, 8.0f));
+	hfi_foc.state.observer_pll_speed = 250.0f;
+	hfi_foc.state.observer_flux_alpha = hfi_config.motor_flux_linkage;
+	hfi_foc.state.observer_flux_beta = 0.0f;
+	motor_process(&hfi_foc, 0.001f);
+	motor_process(&hfi_foc, 0.001f);
+	assert(hfi_foc.manager.hfi_start_state == HFI_START_BLEND_TO_OBSERVER);
+	for (uint32_t i = 0U; i < 3U; i++) {
+		motor_process(&hfi_foc, 0.001f);
+	}
+	assert(hfi_foc.manager.hfi_start_state == HFI_START_OBSERVER);
+	assert(near(hfi_foc.manager.hfi_observer_blend, 1.0f));
+	hfi_foc.state.observer_pll_speed = 50.0f;
+	motor_process(&hfi_foc, 0.001f);
+	motor_process(&hfi_foc, 0.001f);
+	assert(hfi_foc.manager.hfi_start_state == HFI_START_BLEND_TO_HFI);
+	for (uint32_t i = 0U; i < 3U; i++) {
+		motor_process(&hfi_foc, 0.001f);
+	}
+	assert(hfi_foc.manager.hfi_start_state == HFI_START_TRACK);
+	assert(near(hfi_foc.manager.hfi_observer_blend, 0.0f));
 
 	foc_t failed_hfi_foc;
 	assert(foc_init(&failed_hfi_foc, &hfi_config));

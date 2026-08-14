@@ -82,7 +82,7 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->observer_phase_error_max = 1.0f;
 	parameters->observer_blend_time = 0.1f;
 	parameters->sensorless_start_timeout = 2.0f;
-	parameters->hfi_max_electrical_speed = 300.0f;
+	parameters->hfi_max_electrical_speed = 400.0f;
 	parameters->hfi_start_cycles = 4U;
 	parameters->hfi_min_saliency = 0.1e-6f;
 	parameters->hfi_settle_time = 0.02f;
@@ -91,6 +91,11 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->hfi_response_min = 1.0e-6f;
 	parameters->hfi_validate_time = 0.02f;
 	parameters->hfi_start_timeout = 1.0f;
+	parameters->hfi_enter_speed = 200.0f;
+	parameters->hfi_exit_speed = 300.0f;
+	parameters->hfi_enter_time = 0.05f;
+	parameters->hfi_exit_time = 0.05f;
+	parameters->hfi_blend_time = 0.1f;
 }
 
 bool host_parameters_validate(const host_parameters_t *parameters) {
@@ -132,7 +137,9 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 		parameters->hfi_min_saliency, parameters->hfi_settle_time,
 		parameters->hfi_settle_current, parameters->hfi_settle_timeout,
 		parameters->hfi_response_min, parameters->hfi_validate_time,
-		parameters->hfi_start_timeout
+		parameters->hfi_start_timeout, parameters->hfi_enter_speed,
+		parameters->hfi_exit_speed, parameters->hfi_enter_time,
+		parameters->hfi_exit_time, parameters->hfi_blend_time
 	};
 
 	return all_finite(values, sizeof(values) / sizeof(values[0])) &&
@@ -209,7 +216,13 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->hfi_response_min > 0.0f &&
 			parameters->hfi_validate_time > 0.0f &&
 			parameters->hfi_start_timeout > parameters->hfi_settle_timeout +
-			parameters->hfi_validate_time;
+			parameters->hfi_validate_time &&
+			parameters->hfi_enter_speed >= 0.0f &&
+			parameters->hfi_exit_speed > parameters->hfi_enter_speed &&
+			parameters->hfi_exit_speed < parameters->hfi_max_electrical_speed &&
+			parameters->hfi_enter_time > 0.0f &&
+			parameters->hfi_exit_time > 0.0f &&
+			parameters->hfi_blend_time > 0.0f;
 }
 
 bool apply_host_parameters(foc_config_t *config,
@@ -284,6 +297,11 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.hfi_response_min = parameters->hfi_response_min;
 	updated.hfi_validate_time = parameters->hfi_validate_time;
 	updated.hfi_start_timeout = parameters->hfi_start_timeout;
+	updated.hfi_enter_speed = parameters->hfi_enter_speed;
+	updated.hfi_exit_speed = parameters->hfi_exit_speed;
+	updated.hfi_enter_time = parameters->hfi_enter_time;
+	updated.hfi_exit_time = parameters->hfi_exit_time;
+	updated.hfi_blend_time = parameters->hfi_blend_time;
 	*config = updated;
 	return true;
 }

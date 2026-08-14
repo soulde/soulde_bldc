@@ -198,6 +198,17 @@ static float hfi_second_harmonic(const foc_t *foc) {
 			(float)foc->config.hfi_samples;
 }
 
+static bool observer_flux_valid(const foc_t *foc) {
+	float inductance = 0.5f * (foc->config.motor_ld + foc->config.motor_lq);
+	float flux_alpha = foc->state.observer_flux_alpha -
+			inductance * foc->state.i_alpha;
+	float flux_beta = foc->state.observer_flux_beta -
+			inductance * foc->state.i_beta;
+	float flux = sqrtf(flux_alpha * flux_alpha + flux_beta * flux_beta);
+	return isfinite(flux) && flux >= foc->config.motor_flux_linkage *
+			foc->config.observer_flux_min_ratio;
+}
+
 static void reset_hfi_scan(foc_t *foc) {
 	memset(foc->state.hfi_response, 0, sizeof(foc->state.hfi_response));
 	foc->state.hfi_index = 0U;
@@ -280,12 +291,69 @@ static void process_hfi_start(foc_t *foc, float dt) {
 		}
 		if (manager->hfi_valid_time >= config->hfi_validate_time) {
 			manager->hfi_start_state = HFI_START_TRACK;
+			manager->hfi_observer_blend = 0.0f;
+			manager->hfi_switch_time = 0.0f;
 			finish_start(foc);
 		}
 		break;
 	default:
 		manager->hfi_start_state = HFI_START_FAILED;
 		trigger_fault(foc, FAULT_HFI_NO_RESPONSE);
+		break;
+	}
+}
+
+static void process_hfi_tracking(foc_t *foc, float dt) {
+	motor_manager_t *manager = &foc->manager;
+	const foc_config_t *config = &foc->config;
+	float speed = fabsf(foc->state.observer_pll_speed);
+
+	switch (manager->hfi_start_state) {
+	case HFI_START_TRACK:
+		manager->hfi_observer_blend = 0.0f;
+		manager->hfi_switch_time = speed >= config->hfi_exit_speed ?
+				manager->hfi_switch_time + dt : 0.0f;
+		if (manager->hfi_switch_time >= config->hfi_exit_time &&
+				observer_flux_valid(foc)) {
+			manager->hfi_switch_time = 0.0f;
+			enter_hfi_state(foc, HFI_START_BLEND_TO_OBSERVER);
+		}
+		break;
+	case HFI_START_BLEND_TO_OBSERVER:
+		if (!observer_flux_valid(foc)) {
+			manager->hfi_observer_blend = 0.0f;
+			enter_hfi_state(foc, HFI_START_TRACK);
+			break;
+		}
+		manager->hfi_observer_blend = fminf(1.0f,
+				manager->hfi_state_time / config->hfi_blend_time);
+		if (manager->hfi_observer_blend >= 1.0f) {
+			enter_hfi_state(foc, HFI_START_OBSERVER);
+		}
+		break;
+	case HFI_START_OBSERVER:
+		manager->hfi_observer_blend = 1.0f;
+		manager->hfi_switch_time = speed <= config->hfi_enter_speed ?
+				manager->hfi_switch_time + dt : 0.0f;
+		if (manager->hfi_switch_time >= config->hfi_enter_time &&
+				foc->state.hfi_ready) {
+			manager->hfi_switch_time = 0.0f;
+			enter_hfi_state(foc, HFI_START_BLEND_TO_HFI);
+		}
+		break;
+	case HFI_START_BLEND_TO_HFI:
+		if (!foc->state.hfi_ready) {
+			manager->hfi_observer_blend = 1.0f;
+			enter_hfi_state(foc, HFI_START_OBSERVER);
+			break;
+		}
+		manager->hfi_observer_blend = fmaxf(0.0f, 1.0f -
+				manager->hfi_state_time / config->hfi_blend_time);
+		if (manager->hfi_observer_blend <= 0.0f) {
+			enter_hfi_state(foc, HFI_START_TRACK);
+		}
+		break;
+	default:
 		break;
 	}
 }
@@ -372,6 +440,10 @@ void motor_process(foc_t *foc, float dt) {
 		break;
 	case MOTOR_ENABLED:
 		foc->run_state = RUN_STATE_RUNNING;
+		if (foc->config.angle_source == ANGLE_SOURCE_HFI) {
+			foc->manager.hfi_state_time += dt;
+			process_hfi_tracking(foc, dt);
+		}
 		break;
 	case MOTOR_STOPPING:
 		foc->state.id_set = step_zero(foc->state.id_set,

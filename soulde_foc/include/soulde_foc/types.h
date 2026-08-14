@@ -71,6 +71,9 @@ typedef enum {
 	HFI_START_RESOLVE_POLARITY,
 	HFI_START_VALIDATE,
 	HFI_START_TRACK,
+	HFI_START_BLEND_TO_OBSERVER,
+	HFI_START_OBSERVER,
+	HFI_START_BLEND_TO_HFI,
 	HFI_START_FAILED
 } hfi_start_state_t;
 
@@ -186,6 +189,11 @@ typedef struct {
 	float hfi_response_min;
 	float hfi_validate_time;
 	float hfi_start_timeout;
+	float hfi_enter_speed;
+	float hfi_exit_speed;
+	float hfi_enter_time;
+	float hfi_exit_time;
+	float hfi_blend_time;
 } foc_config_t;
 
 typedef struct {
@@ -269,6 +277,8 @@ typedef struct {
 	float observer_blend;
 	float hfi_state_time;
 	float hfi_valid_time;
+	float hfi_switch_time;
+	float hfi_observer_blend;
 	uint16_t sensor_valid_samples;
 	uint8_t hall_state;
 	uint32_t pending_events;

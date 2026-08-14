@@ -73,6 +73,11 @@ typedef struct {
 	float hfi_response_min;
 	float hfi_validate_time;
 	float hfi_start_timeout;
+	float hfi_enter_speed;
+	float hfi_exit_speed;
+	float hfi_enter_time;
+	float hfi_exit_time;
+	float hfi_blend_time;
 } host_parameters_t;
 
 void host_parameters_default(host_parameters_t *parameters);

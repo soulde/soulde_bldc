@@ -340,6 +340,10 @@ bootloader 不属于本 FOC 库，但必须遵守：最早读取、匹配完整 
 
 检测只能从 `DISABLED` 进入。结果写入独立候选结构，不直接修改当前配置：
 
+当前已经实现公共请求/取消/查询接口、顶层 `MOTOR_DETECTING` 接入、候选结果、持久化确认和
+电阻检测的 `PRECHECK、SETTLE、MEASURE、VALIDATE、PERSIST、COMPLETE`。`Ld/Lq`、磁链、
+Hall table 和 encoder 步骤仍是后续阶段；包含这些字段的请求当前会明确返回失败。
+
 ```c
 typedef struct {
 	host_parameters_t parameters;

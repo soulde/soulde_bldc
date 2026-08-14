@@ -17,6 +17,7 @@ void foc_reset(foc_t *foc);
 #include "app.h"
 #include "current_control.h"
 #include "current_sample.h"
+#include "detection.h"
 #include "outer_control.h"
 #include "rotor_estimation.h"
 #include "host_parameters.h"

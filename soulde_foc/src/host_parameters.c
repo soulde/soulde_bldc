@@ -96,6 +96,11 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->hfi_enter_time = 0.05f;
 	parameters->hfi_exit_time = 0.05f;
 	parameters->hfi_blend_time = 0.1f;
+	parameters->detection_resistance_current = 5.0f;
+	parameters->detection_settle_time = 0.2f;
+	parameters->detection_measure_time = 0.2f;
+	parameters->detection_min_current = 0.5f;
+	parameters->detection_max_resistance = 10.0f;
 }
 
 bool host_parameters_validate(const host_parameters_t *parameters) {
@@ -139,7 +144,12 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 		parameters->hfi_response_min, parameters->hfi_validate_time,
 		parameters->hfi_start_timeout, parameters->hfi_enter_speed,
 		parameters->hfi_exit_speed, parameters->hfi_enter_time,
-		parameters->hfi_exit_time, parameters->hfi_blend_time
+		parameters->hfi_exit_time, parameters->hfi_blend_time,
+		parameters->detection_resistance_current,
+		parameters->detection_settle_time,
+		parameters->detection_measure_time,
+		parameters->detection_min_current,
+		parameters->detection_max_resistance
 	};
 
 	return all_finite(values, sizeof(values) / sizeof(values[0])) &&
@@ -222,7 +232,15 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->hfi_exit_speed < parameters->hfi_max_electrical_speed &&
 			parameters->hfi_enter_time > 0.0f &&
 			parameters->hfi_exit_time > 0.0f &&
-			parameters->hfi_blend_time > 0.0f;
+			parameters->hfi_blend_time > 0.0f &&
+			parameters->detection_resistance_current > 0.0f &&
+			parameters->detection_resistance_current <= parameters->max_current &&
+			parameters->detection_settle_time >= 0.0f &&
+			parameters->detection_measure_time > 0.0f &&
+			parameters->detection_min_current > 0.0f &&
+			parameters->detection_min_current <=
+			parameters->detection_resistance_current &&
+			parameters->detection_max_resistance > 0.0f;
 }
 
 bool apply_host_parameters(foc_config_t *config,
@@ -302,6 +320,12 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.hfi_enter_time = parameters->hfi_enter_time;
 	updated.hfi_exit_time = parameters->hfi_exit_time;
 	updated.hfi_blend_time = parameters->hfi_blend_time;
+	updated.detection_resistance_current =
+			parameters->detection_resistance_current;
+	updated.detection_settle_time = parameters->detection_settle_time;
+	updated.detection_measure_time = parameters->detection_measure_time;
+	updated.detection_min_current = parameters->detection_min_current;
+	updated.detection_max_resistance = parameters->detection_max_resistance;
 	*config = updated;
 	return true;
 }

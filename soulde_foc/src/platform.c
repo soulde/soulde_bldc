@@ -74,3 +74,9 @@ SOULDE_FOC_WEAK bool write_boot_magic(uint32_t magic) {
 
 SOULDE_FOC_WEAK void system_reset(void) {
 }
+
+SOULDE_FOC_WEAK bool persist_detected_parameters(
+		const detection_result_t *result) {
+	(void)result;
+	return false;
+}

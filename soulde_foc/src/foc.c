@@ -143,6 +143,11 @@ void foc_default_config(foc_config_t *config) {
 	config->hfi_enter_time = 0.05f;
 	config->hfi_exit_time = 0.05f;
 	config->hfi_blend_time = 0.1f;
+	config->detection_resistance_current = 5.0f;
+	config->detection_settle_time = 0.2f;
+	config->detection_measure_time = 0.2f;
+	config->detection_min_current = 0.5f;
+	config->detection_max_resistance = 10.0f;
 }
 
 bool foc_init(foc_t *foc, const foc_config_t *config) {
@@ -184,7 +189,10 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 		config->hfi_settle_timeout, config->hfi_response_min,
 		config->hfi_validate_time, config->hfi_start_timeout,
 		config->hfi_enter_speed, config->hfi_exit_speed,
-		config->hfi_enter_time, config->hfi_exit_time, config->hfi_blend_time
+		config->hfi_enter_time, config->hfi_exit_time, config->hfi_blend_time,
+		config->detection_resistance_current, config->detection_settle_time,
+		config->detection_measure_time, config->detection_min_current,
+		config->detection_max_resistance
 	};
 	if (!all_finite(values, sizeof(values) / sizeof(values[0])) ||
 			config->decoupling_mode < DECOUPLING_DISABLED ||
@@ -259,7 +267,15 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 			config->hfi_exit_speed <= config->hfi_enter_speed ||
 			config->hfi_exit_speed >= config->hfi_max_electrical_speed ||
 			config->hfi_enter_time <= 0.0f || config->hfi_exit_time <= 0.0f ||
-			config->hfi_blend_time <= 0.0f) {
+			config->hfi_blend_time <= 0.0f ||
+			config->detection_resistance_current <= 0.0f ||
+			config->detection_resistance_current > config->max_current ||
+			config->detection_settle_time < 0.0f ||
+			config->detection_measure_time <= 0.0f ||
+			config->detection_min_current <= 0.0f ||
+			config->detection_min_current >
+			config->detection_resistance_current ||
+			config->detection_max_resistance <= 0.0f) {
 		return false;
 	}
 

@@ -1,4 +1,5 @@
 #include "soulde_foc/motor_state.h"
+#include "soulde_foc/detection.h"
 #include "soulde_foc/platform.h"
 #include "soulde_foc/protection.h"
 
@@ -421,6 +422,8 @@ void motor_process(foc_t *foc, float dt) {
 		set_pwm_enabled(false);
 		if ((events & MOTOR_EVENT_BOOT) != 0U) {
 			enter_state(foc, MOTOR_BOOT);
+		} else if ((events & MOTOR_EVENT_DETECT) != 0U) {
+			begin_parameter_detection(foc);
 		} else if ((events & MOTOR_EVENT_ENABLE) != 0U) {
 			foc->run_state = RUN_STATE_RUNNING;
 			begin_start(foc);
@@ -473,8 +476,8 @@ void motor_process(foc_t *foc, float dt) {
 		trigger_fault(foc, FAULT_BOOT_REQUEST);
 		break;
 	case MOTOR_DETECTING:
-		foc->run_state = RUN_STATE_OFF;
-		set_pwm_enabled(false);
+		process_parameter_detection(foc, dt,
+				(events & MOTOR_EVENT_CANCEL) != 0U);
 		break;
 	case MOTOR_FAULT_LATCHED:
 		foc->run_state = RUN_STATE_OFF;

@@ -78,6 +78,11 @@ typedef struct {
 	float hfi_enter_time;
 	float hfi_exit_time;
 	float hfi_blend_time;
+	float detection_resistance_current;
+	float detection_settle_time;
+	float detection_measure_time;
+	float detection_min_current;
+	float detection_max_resistance;
 } host_parameters_t;
 
 void host_parameters_default(host_parameters_t *parameters);

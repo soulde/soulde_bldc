@@ -10,6 +10,7 @@ add_library(soulde_foc STATIC
 	src/app.c
 	src/current_control.c
 	src/current_sample.c
+	src/detection.c
 	src/modulation.c
 	src/motor_state.c
 	src/outer_control.c

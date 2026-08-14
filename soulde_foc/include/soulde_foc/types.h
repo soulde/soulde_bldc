@@ -78,6 +78,32 @@ typedef enum {
 } hfi_start_state_t;
 
 typedef enum {
+	DETECT_OFF = 0,
+	DETECT_PRECHECK,
+	DETECT_RESISTANCE_SETTLE,
+	DETECT_RESISTANCE_MEASURE,
+	DETECT_INDUCTANCE,
+	DETECT_SALIENCY,
+	DETECT_FLUX_LINKAGE,
+	DETECT_HALL_TABLE,
+	DETECT_ENCODER,
+	DETECT_VALIDATE,
+	DETECT_PERSIST,
+	DETECT_COMPLETE,
+	DETECT_CANCELLED,
+	DETECT_FAILED
+} detection_state_t;
+
+typedef enum {
+	DETECT_PARAMETER_NONE = 0,
+	DETECT_PARAMETER_RESISTANCE = 1U << 0,
+	DETECT_PARAMETER_INDUCTANCE = 1U << 1,
+	DETECT_PARAMETER_FLUX_LINKAGE = 1U << 2,
+	DETECT_PARAMETER_HALL_TABLE = 1U << 3,
+	DETECT_PARAMETER_ENCODER = 1U << 4
+} detection_parameter_t;
+
+typedef enum {
 	MOTOR_EVENT_NONE = 0,
 	MOTOR_EVENT_ENABLE = 1U << 0,
 	MOTOR_EVENT_DISABLE = 1U << 1,
@@ -109,7 +135,9 @@ typedef enum {
 	FAULT_SENSORLESS_START,
 	FAULT_HFI_PRECHECK,
 	FAULT_HFI_SETTLE_TIMEOUT,
-	FAULT_HFI_NO_RESPONSE
+	FAULT_HFI_NO_RESPONSE,
+	FAULT_DETECTION_FAILED,
+	FAULT_DETECTION_PERSIST
 } fault_code_t;
 
 typedef enum {
@@ -194,6 +222,11 @@ typedef struct {
 	float hfi_enter_time;
 	float hfi_exit_time;
 	float hfi_blend_time;
+	float detection_resistance_current;
+	float detection_settle_time;
+	float detection_measure_time;
+	float detection_min_current;
+	float detection_max_resistance;
 } foc_config_t;
 
 typedef struct {
@@ -262,9 +295,24 @@ typedef struct {
 } foc_state_data_t;
 
 typedef struct {
+	uint32_t requested_fields;
+	uint32_t valid_fields;
+	float motor_resistance;
+	float motor_ld;
+	float motor_lq;
+	float motor_flux_linkage;
+	int8_t hall_table[8];
+	uint16_t motor_pole_pairs;
+	bool encoder_inverted;
+	float encoder_electrical_offset;
+	bool success;
+} detection_result_t;
+
+typedef struct {
 	motor_state_t state;
 	start_state_t start_state;
 	hfi_start_state_t hfi_start_state;
+	detection_state_t detection_state;
 	float state_time;
 	float current_off_time;
 	float start_id_target;
@@ -279,6 +327,10 @@ typedef struct {
 	float hfi_valid_time;
 	float hfi_switch_time;
 	float hfi_observer_blend;
+	float detection_state_time;
+	float detection_sum;
+	uint32_t detection_samples;
+	detection_result_t detection_result;
 	uint16_t sensor_valid_samples;
 	uint8_t hall_state;
 	uint32_t pending_events;

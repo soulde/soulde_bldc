@@ -28,6 +28,7 @@ void set_pwm_enabled(bool enable);
 void notify_fault(fault_code_t fault);
 bool write_boot_magic(uint32_t magic);
 void system_reset(void);
+bool persist_detected_parameters(const detection_result_t *result);
 
 #ifdef __cplusplus
 }

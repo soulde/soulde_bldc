@@ -26,6 +26,8 @@ static uint8_t test_hall_state;
 static uint32_t test_boot_magic;
 static bool test_boot_write_result;
 static bool test_reset_called;
+static bool test_persist_result;
+static detection_result_t test_persisted_detection;
 
 bool read_current_samples_raw(float raw[2]) {
 	if (test_calibrating) {
@@ -109,6 +111,13 @@ bool write_boot_magic(uint32_t magic) {
 
 void system_reset(void) {
 	test_reset_called = true;
+}
+
+bool persist_detected_parameters(const detection_result_t *result) {
+	if (result != NULL) {
+		test_persisted_detection = *result;
+	}
+	return test_persist_result;
 }
 
 static bool near(float a, float b) {
@@ -547,6 +556,53 @@ int main(void) {
 	motor_process(&failed_hfi_foc, 0.001f);
 	assert(get_fault(&failed_hfi_foc) == FAULT_HFI_PRECHECK);
 	test_bus_voltage = 48.0f;
+
+	foc_config_t detection_config = config;
+	detection_config.detection_settle_time = 0.002f;
+	detection_config.detection_measure_time = 0.003f;
+	foc_t detection_foc;
+	assert(foc_init(&detection_foc, &detection_config));
+	test_persist_result = true;
+	assert(request_parameter_detection(&detection_foc,
+			DETECT_PARAMETER_RESISTANCE));
+	motor_process(&detection_foc, 0.001f);
+	assert(get_motor_state(&detection_foc) == MOTOR_DETECTING);
+	assert(detection_foc.manager.detection_state == DETECT_PRECHECK);
+	motor_process(&detection_foc, 0.001f);
+	assert(detection_foc.manager.detection_state ==
+			DETECT_RESISTANCE_SETTLE);
+	motor_process(&detection_foc, 0.001f);
+	motor_process(&detection_foc, 0.001f);
+	assert(detection_foc.manager.detection_state ==
+			DETECT_RESISTANCE_MEASURE);
+	for (uint32_t i = 0U; i < 3U; i++) {
+		detection_foc.state.id = 5.0f;
+		detection_foc.state.vd = 0.075f;
+		motor_process(&detection_foc, 0.001f);
+	}
+	assert(detection_foc.manager.detection_state == DETECT_VALIDATE);
+	motor_process(&detection_foc, 0.001f);
+	motor_process(&detection_foc, 0.001f);
+	assert(get_motor_state(&detection_foc) == MOTOR_DISABLED);
+	const detection_result_t *detection_result =
+			get_parameter_detection_result(&detection_foc);
+	assert(detection_result->success);
+	assert(detection_result->valid_fields == DETECT_PARAMETER_RESISTANCE);
+	assert(near(detection_result->motor_resistance, 0.015f));
+	assert(near(test_persisted_detection.motor_resistance, 0.015f));
+	assert(near(detection_foc.config.motor_resistance,
+			detection_config.motor_resistance));
+
+	foc_t cancelled_detection_foc;
+	assert(foc_init(&cancelled_detection_foc, &detection_config));
+	assert(request_parameter_detection(&cancelled_detection_foc,
+			DETECT_PARAMETER_RESISTANCE));
+	motor_process(&cancelled_detection_foc, 0.001f);
+	cancel_parameter_detection(&cancelled_detection_foc);
+	motor_process(&cancelled_detection_foc, 0.001f);
+	assert(get_motor_state(&cancelled_detection_foc) == MOTOR_DISABLED);
+	assert(cancelled_detection_foc.manager.detection_state == DETECT_CANCELLED);
+	assert(!test_pwm_enabled);
 
 	foc_t failed_foc;
 	test_calibration_allowed = false;

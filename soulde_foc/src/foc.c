@@ -117,6 +117,8 @@ void foc_default_config(foc_config_t *config) {
 	config->stop_current_ramp = 500.0f;
 	config->stop_current_threshold = 0.5f;
 	config->current_off_delay = 0.1f;
+	config->sensor_start_timeout = 0.1f;
+	config->sensor_start_samples = 5U;
 	config->hfi_max_electrical_speed = 300.0f;
 	config->hfi_start_cycles = 4U;
 }
@@ -149,6 +151,7 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 		config->hfi_current_hysteresis,
 		config->stop_current_ramp, config->stop_current_threshold,
 		config->current_off_delay,
+		config->sensor_start_timeout,
 		config->hfi_max_electrical_speed
 	};
 	if (!all_finite(values, sizeof(values) / sizeof(values[0])) ||
@@ -194,6 +197,8 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 			config->stop_current_ramp <= 0.0f ||
 			config->stop_current_threshold < 0.0f ||
 			config->current_off_delay < 0.0f ||
+			config->sensor_start_timeout <= 0.0f ||
+			config->sensor_start_samples == 0U ||
 			config->hfi_max_electrical_speed <= 0.0f ||
 			config->hfi_start_cycles == 0U) {
 		return false;

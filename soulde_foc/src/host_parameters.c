@@ -70,6 +70,8 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->stop_current_ramp = 500.0f;
 	parameters->stop_current_threshold = 0.5f;
 	parameters->current_off_delay = 0.1f;
+	parameters->sensor_start_timeout = 0.1f;
+	parameters->sensor_start_samples = 5U;
 	parameters->hfi_max_electrical_speed = 300.0f;
 	parameters->hfi_start_cycles = 4U;
 }
@@ -99,6 +101,7 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 		parameters->hfi_current_hysteresis,
 		parameters->stop_current_ramp, parameters->stop_current_threshold,
 		parameters->current_off_delay,
+		parameters->sensor_start_timeout,
 		parameters->hfi_max_electrical_speed
 	};
 
@@ -148,6 +151,8 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->stop_current_ramp > 0.0f &&
 			parameters->stop_current_threshold >= 0.0f &&
 			parameters->current_off_delay >= 0.0f &&
+			parameters->sensor_start_timeout > 0.0f &&
+			parameters->sensor_start_samples > 0U &&
 			parameters->hfi_max_electrical_speed > 0.0f &&
 			parameters->hfi_start_cycles > 0U;
 }
@@ -203,6 +208,8 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.stop_current_ramp = parameters->stop_current_ramp;
 	updated.stop_current_threshold = parameters->stop_current_threshold;
 	updated.current_off_delay = parameters->current_off_delay;
+	updated.sensor_start_timeout = parameters->sensor_start_timeout;
+	updated.sensor_start_samples = parameters->sensor_start_samples;
 	updated.hfi_max_electrical_speed = parameters->hfi_max_electrical_speed;
 	updated.hfi_start_cycles = parameters->hfi_start_cycles;
 	*config = updated;

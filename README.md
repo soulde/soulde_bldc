@@ -292,6 +292,11 @@ motor_process(&motor_foc, 0.001f);
 `STOPPING`、`BOOT` 和 `FAULT_LATCHED` 顶层路径。BOOT 只允许从 `DISABLED` 请求；平台必须
 实现 `write_boot_magic()` 和正常不返回的 `system_reset()`。
 
+encoder/Hall 在 `STARTING` 中先执行零转矩检查。encoder 的机械角必须连续返回有限值；Hall
+状态必须能由 `hall_table` 映射，并连续稳定 `sensor_start_samples` 次。检查时间超过
+`sensor_start_timeout` 会分别锁存 `FAULT_ENCODER_INVALID` 或 `FAULT_HALL_INVALID`。这两个参数
+位于 `host_parameters_t`，默认分别为 5 次和 100 ms。
+
 ## 构建
 
 ```sh
@@ -352,7 +357,8 @@ HFI 支持 8/16/32 方向响应扫描、一/二次谐波角度估算、六矢量
 - 停止状态下的 offset 慢跟踪；
 - MTPA 和弱磁；
 - 电机参数、Hall table 和编码器参数的在线自动检测；
-- sensorless、encoder、Hall 和 HFI 的细分启动/验证/切换子状态；
+- sensorless 和 HFI 的细分启动、验证及切换子状态；
+- Hall 运行期边沿插值、非法跳变诊断及 observer 接管验证；
 - 相线断线、MOS 异常等更完整的诊断功能。
 
 当前不包含在线参数检测、绘图诊断和细分启动子状态机；顶层运行、软停止、故障锁存和 BOOT

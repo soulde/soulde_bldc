@@ -52,6 +52,8 @@ typedef struct {
 	float stop_current_ramp;
 	float stop_current_threshold;
 	float current_off_delay;
+	float sensor_start_timeout;
+	uint16_t sensor_start_samples;
 	float hfi_max_electrical_speed;
 	uint16_t hfi_start_cycles;
 } host_parameters_t;

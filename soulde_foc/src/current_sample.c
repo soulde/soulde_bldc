@@ -60,7 +60,10 @@ void current_sample_isr(foc_t *foc, float dt) {
 	if (!check_protection(foc)) {
 		return;
 	}
-	if (foc->control_mode != CONTROL_MODE_HANDBRAKE &&
+	bool checking_sensor = foc->manager.state == MOTOR_STARTING &&
+			(foc->config.angle_source == ANGLE_SOURCE_ENCODER ||
+			foc->config.angle_source == ANGLE_SOURCE_HALL);
+	if (!checking_sensor && foc->control_mode != CONTROL_MODE_HANDBRAKE &&
 			foc->control_mode != CONTROL_MODE_OPENLOOP &&
 			foc->control_mode != CONTROL_MODE_OPENLOOP_PHASE) {
 		if (!update_rotor_estimation(foc, dt)) {

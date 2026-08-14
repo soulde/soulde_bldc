@@ -102,6 +102,9 @@ HALL_CHECK
 非法状态 0/7、非相邻跳变或超时触发传感器故障。扇区间使用边沿时间估算电角速度并插值，
 高速逐渐交给 observer。
 
+当前实现到 `HALL_CHECK`：要求合法 Hall 状态连续稳定达到配置次数，启动检查期间强制零转矩，
+并提供超时故障。边沿插值、非相邻跳变诊断和 observer 接管验证仍待实现。
+
 ### 普通 sensorless
 
 ```text
@@ -409,6 +412,8 @@ typedef struct {
 大小的快照和事件位，不使用动态内存。
 
 ## 实现顺序
+
+当前完成第 1、2 步和第 3 步中的 encoder/Hall 启动有效性检查；后续条目仍按顺序推进。
 
 1. 引入顶层状态、事件和 `motor_process()`，保持现有控制功能不变；
 2. 实现 DISABLED、ENABLED、STOPPING、BOOT、FAULT_LATCHED；

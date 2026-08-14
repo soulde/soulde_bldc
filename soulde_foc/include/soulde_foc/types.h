@@ -54,6 +54,12 @@ typedef enum {
 } motor_state_t;
 
 typedef enum {
+	START_NONE = 0,
+	START_SENSOR_CHECK,
+	START_SENSOR_READY
+} start_state_t;
+
+typedef enum {
 	MOTOR_EVENT_NONE = 0,
 	MOTOR_EVENT_ENABLE = 1U << 0,
 	MOTOR_EVENT_DISABLE = 1U << 1,
@@ -79,7 +85,9 @@ typedef enum {
 	FAULT_OVER_VOLTAGE,
 	FAULT_MOTOR_OVER_CURRENT,
 	FAULT_INVALID_MEASUREMENT,
-	FAULT_BOOT_REQUEST
+	FAULT_BOOT_REQUEST,
+	FAULT_ENCODER_INVALID,
+	FAULT_HALL_INVALID
 } fault_code_t;
 
 typedef enum {
@@ -138,6 +146,8 @@ typedef struct {
 	float stop_current_ramp;
 	float stop_current_threshold;
 	float current_off_delay;
+	float sensor_start_timeout;
+	uint16_t sensor_start_samples;
 	float hfi_max_electrical_speed;
 	uint16_t hfi_start_cycles;
 } foc_config_t;
@@ -209,8 +219,13 @@ typedef struct {
 
 typedef struct {
 	motor_state_t state;
+	start_state_t start_state;
 	float state_time;
 	float current_off_time;
+	float start_id_target;
+	float start_iq_target;
+	uint16_t sensor_valid_samples;
+	uint8_t hall_state;
 	uint32_t pending_events;
 	uint32_t boot_magic;
 } motor_manager_t;

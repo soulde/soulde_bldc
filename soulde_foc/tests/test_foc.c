@@ -384,6 +384,51 @@ int main(void) {
 	assert(test_reset_called);
 	assert(get_fault(&boot_foc) == FAULT_BOOT_REQUEST);
 
+	foc_config_t encoder_config = config;
+	encoder_config.angle_source = ANGLE_SOURCE_ENCODER;
+	encoder_config.sensor_start_samples = 3U;
+	foc_t encoder_foc;
+	assert(foc_init(&encoder_foc, &encoder_config));
+	test_position = 0.25f;
+	set_current(&encoder_foc, 6.0f);
+	motor_process(&encoder_foc, 0.001f);
+	assert(get_motor_state(&encoder_foc) == MOTOR_STARTING);
+	assert(near(encoder_foc.state.iq_set, 0.0f));
+	motor_process(&encoder_foc, 0.001f);
+	motor_process(&encoder_foc, 0.001f);
+	assert(get_motor_state(&encoder_foc) == MOTOR_STARTING);
+	motor_process(&encoder_foc, 0.001f);
+	assert(get_motor_state(&encoder_foc) == MOTOR_ENABLED);
+	assert(near(encoder_foc.state.iq_set, 6.0f));
+
+	foc_config_t hall_config = config;
+	hall_config.angle_source = ANGLE_SOURCE_HALL;
+	hall_config.sensor_start_samples = 3U;
+	foc_t hall_foc;
+	assert(foc_init(&hall_foc, &hall_config));
+	test_hall_valid = true;
+	test_hall_state = 1U;
+	set_current(&hall_foc, 5.0f);
+	motor_process(&hall_foc, 0.001f);
+	motor_process(&hall_foc, 0.001f);
+	test_hall_state = 3U;
+	motor_process(&hall_foc, 0.001f);
+	assert(hall_foc.manager.sensor_valid_samples == 1U);
+	motor_process(&hall_foc, 0.001f);
+	motor_process(&hall_foc, 0.001f);
+	assert(get_motor_state(&hall_foc) == MOTOR_ENABLED);
+
+	foc_t invalid_encoder_foc;
+	assert(foc_init(&invalid_encoder_foc, &encoder_config));
+	test_position = NAN;
+	set_current(&invalid_encoder_foc, 4.0f);
+	motor_process(&invalid_encoder_foc, 0.001f);
+	for (uint32_t i = 0U; i < 110U; i++) {
+		motor_process(&invalid_encoder_foc, 0.001f);
+	}
+	assert(get_fault(&invalid_encoder_foc) == FAULT_ENCODER_INVALID);
+	assert(get_motor_state(&invalid_encoder_foc) == MOTOR_FAULT_LATCHED);
+
 	foc_t failed_foc;
 	test_calibration_allowed = false;
 	assert(!foc_init(&failed_foc, &config));

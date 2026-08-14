@@ -2,6 +2,7 @@
 #include "soulde_foc/platform.h"
 #include "soulde_foc/protection.h"
 
+#include <math.h>
 #include <stddef.h>
 
 static float step_zero(float value, float step) {
@@ -17,6 +18,60 @@ static float step_zero(float value, float step) {
 static void enter_state(foc_t *foc, motor_state_t state) {
 	foc->manager.state = state;
 	foc->manager.state_time = 0.0f;
+}
+
+static void begin_start(foc_t *foc) {
+	foc->manager.start_state = START_SENSOR_CHECK;
+	foc->manager.sensor_valid_samples = 0U;
+	foc->manager.start_id_target = foc->state.id_set;
+	foc->manager.start_iq_target = foc->state.iq_set;
+	foc->state.id_set = 0.0f;
+	foc->state.iq_set = 0.0f;
+	enter_state(foc, MOTOR_STARTING);
+}
+
+static void finish_start(foc_t *foc) {
+	foc->state.id_set = foc->manager.start_id_target;
+	foc->state.iq_set = foc->manager.start_iq_target;
+	foc->manager.start_state = START_SENSOR_READY;
+	enter_state(foc, MOTOR_ENABLED);
+}
+
+static bool hall_sample_valid(const foc_t *foc, uint8_t *hall) {
+	return read_hall_state(hall) && *hall < 8U &&
+			foc->config.hall_table[*hall] >= 0 &&
+			foc->config.hall_table[*hall] <= 5;
+}
+
+static void process_sensor_start(foc_t *foc) {
+	bool valid = false;
+	if (foc->config.angle_source == ANGLE_SOURCE_ENCODER) {
+		valid = isfinite(read_position());
+	} else {
+		uint8_t hall = 0U;
+		valid = hall_sample_valid(foc, &hall);
+		if (valid && foc->manager.sensor_valid_samples > 0U &&
+				hall != foc->manager.hall_state) {
+			foc->manager.sensor_valid_samples = 0U;
+		}
+		if (valid) {
+			foc->manager.hall_state = hall;
+		}
+	}
+	if (valid) {
+		if (foc->manager.sensor_valid_samples < UINT16_MAX) {
+			foc->manager.sensor_valid_samples++;
+		}
+	} else {
+		foc->manager.sensor_valid_samples = 0U;
+	}
+	if (foc->manager.sensor_valid_samples >=
+			foc->config.sensor_start_samples) {
+		finish_start(foc);
+	} else if (foc->manager.state_time >= foc->config.sensor_start_timeout) {
+		trigger_fault(foc, foc->config.angle_source == ANGLE_SOURCE_ENCODER ?
+				FAULT_ENCODER_INVALID : FAULT_HALL_INVALID);
+	}
 }
 
 bool enable_motor(foc_t *foc) {
@@ -84,13 +139,17 @@ void motor_process(foc_t *foc, float dt) {
 			enter_state(foc, MOTOR_BOOT);
 		} else if ((events & MOTOR_EVENT_ENABLE) != 0U) {
 			foc->run_state = RUN_STATE_RUNNING;
-			enter_state(foc, MOTOR_STARTING);
+			begin_start(foc);
 		}
 		break;
 	case MOTOR_STARTING:
-		// Preserve the existing estimator startup behavior until the detailed
-		// sensorless and HFI startup substates are implemented.
-		enter_state(foc, MOTOR_ENABLED);
+		if (foc->config.angle_source == ANGLE_SOURCE_ENCODER ||
+				foc->config.angle_source == ANGLE_SOURCE_HALL) {
+			process_sensor_start(foc);
+		} else {
+			// Sensorless and HFI receive their detailed startup substates next.
+			finish_start(foc);
+		}
 		break;
 	case MOTOR_ENABLED:
 		foc->run_state = RUN_STATE_RUNNING;

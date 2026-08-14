@@ -5,6 +5,22 @@
 #include <math.h>
 #include <stddef.h>
 
+#define PI 3.14159265359f
+#define TWO_PI 6.28318530718f
+
+static float normalize_phase(float phase) {
+	phase = fmodf(phase, TWO_PI);
+	return phase < 0.0f ? phase + TWO_PI : phase;
+}
+
+static float blend_phase(float start, float observer, float blend) {
+	float error = normalize_phase(observer - start);
+	if (error > PI) {
+		error -= TWO_PI;
+	}
+	return normalize_phase(start + error * blend);
+}
+
 current_pair_t select_current_pair(const uint32_t duty[3]) {
 	/* Drop the phase with the smallest duty and sample the other two. */
 	if (duty[0] <= duty[1] && duty[0] <= duty[2]) {
@@ -71,7 +87,17 @@ void current_sample_isr(foc_t *foc, float dt) {
 			return;
 		}
 	}
-	update_outer_control(foc, dt);
+	bool starting_sensorless = foc->manager.state == MOTOR_STARTING &&
+			foc->config.angle_source == ANGLE_SOURCE_SENSORLESS;
+	if (starting_sensorless) {
+		foc->state.phase = foc->manager.start_state == START_OBSERVER_BLEND ?
+				blend_phase(foc->manager.start_phase,
+				foc->state.observer_phase, foc->manager.observer_blend) :
+				foc->manager.start_phase;
+		foc->state.electrical_speed = foc->manager.start_speed;
+	} else if (foc->manager.state != MOTOR_STARTING) {
+		update_outer_control(foc, dt);
+	}
 	if (foc->fault != FAULT_NONE) {
 		return;
 	}

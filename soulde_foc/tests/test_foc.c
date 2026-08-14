@@ -429,6 +429,53 @@ int main(void) {
 	assert(get_fault(&invalid_encoder_foc) == FAULT_ENCODER_INVALID);
 	assert(get_motor_state(&invalid_encoder_foc) == MOTOR_FAULT_LATCHED);
 
+	foc_config_t sensorless_config = config;
+	sensorless_config.angle_source = ANGLE_SOURCE_SENSORLESS;
+	sensorless_config.sensorless_align_time = 0.003f;
+	sensorless_config.sensorless_ramp_time = 0.004f;
+	sensorless_config.observer_validate_time = 0.003f;
+	sensorless_config.observer_blend_time = 0.004f;
+	sensorless_config.sensorless_start_timeout = 0.05f;
+	foc_t sensorless_foc;
+	assert(foc_init(&sensorless_foc, &sensorless_config));
+	set_current(&sensorless_foc, 7.0f);
+	motor_process(&sensorless_foc, 0.001f);
+	assert(sensorless_foc.manager.start_state == START_ALIGN);
+	assert(near(sensorless_foc.state.iq_set, 0.0f));
+	for (uint32_t i = 0U; i < 3U; i++) {
+		motor_process(&sensorless_foc, 0.001f);
+	}
+	assert(sensorless_foc.manager.start_state == START_OPENLOOP_RAMP);
+	for (uint32_t i = 0U; i < 4U; i++) {
+		motor_process(&sensorless_foc, 0.001f);
+	}
+	assert(sensorless_foc.manager.start_state == START_OBSERVER_VALIDATE);
+	for (uint32_t i = 0U; i < 3U; i++) {
+		sensorless_foc.state.observer_phase =
+				sensorless_foc.manager.start_phase;
+		sensorless_foc.state.observer_flux_alpha =
+				sensorless_config.motor_flux_linkage;
+		sensorless_foc.state.observer_flux_beta = 0.0f;
+		motor_process(&sensorless_foc, 0.001f);
+	}
+	assert(sensorless_foc.manager.start_state == START_OBSERVER_BLEND);
+	for (uint32_t i = 0U; i < 4U; i++) {
+		motor_process(&sensorless_foc, 0.001f);
+	}
+	assert(get_motor_state(&sensorless_foc) == MOTOR_ENABLED);
+	assert(near(sensorless_foc.state.iq_set, 7.0f));
+
+	foc_t failed_sensorless_foc;
+	assert(foc_init(&failed_sensorless_foc, &sensorless_config));
+	set_current(&failed_sensorless_foc, 4.0f);
+	motor_process(&failed_sensorless_foc, 0.001f);
+	for (uint32_t i = 0U; i < 60U; i++) {
+		failed_sensorless_foc.state.observer_flux_alpha = 0.0f;
+		failed_sensorless_foc.state.observer_flux_beta = 0.0f;
+		motor_process(&failed_sensorless_foc, 0.001f);
+	}
+	assert(get_fault(&failed_sensorless_foc) == FAULT_SENSORLESS_START);
+
 	foc_t failed_foc;
 	test_calibration_allowed = false;
 	assert(!foc_init(&failed_foc, &config));

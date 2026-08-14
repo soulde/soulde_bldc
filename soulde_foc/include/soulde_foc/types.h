@@ -56,6 +56,10 @@ typedef enum {
 typedef enum {
 	START_NONE = 0,
 	START_SENSOR_CHECK,
+	START_ALIGN,
+	START_OPENLOOP_RAMP,
+	START_OBSERVER_VALIDATE,
+	START_OBSERVER_BLEND,
 	START_SENSOR_READY
 } start_state_t;
 
@@ -87,7 +91,8 @@ typedef enum {
 	FAULT_INVALID_MEASUREMENT,
 	FAULT_BOOT_REQUEST,
 	FAULT_ENCODER_INVALID,
-	FAULT_HALL_INVALID
+	FAULT_HALL_INVALID,
+	FAULT_SENSORLESS_START
 } fault_code_t;
 
 typedef enum {
@@ -148,6 +153,16 @@ typedef struct {
 	float current_off_delay;
 	float sensor_start_timeout;
 	uint16_t sensor_start_samples;
+	float sensorless_align_current;
+	float sensorless_align_time;
+	float sensorless_start_current;
+	float sensorless_start_speed;
+	float sensorless_ramp_time;
+	float observer_validate_time;
+	float observer_flux_min_ratio;
+	float observer_phase_error_max;
+	float observer_blend_time;
+	float sensorless_start_timeout;
 	float hfi_max_electrical_speed;
 	uint16_t hfi_start_cycles;
 } foc_config_t;
@@ -224,6 +239,12 @@ typedef struct {
 	float current_off_time;
 	float start_id_target;
 	float start_iq_target;
+	float start_phase;
+	float start_speed;
+	float start_direction;
+	float start_state_time;
+	float observer_valid_time;
+	float observer_blend;
 	uint16_t sensor_valid_samples;
 	uint8_t hall_state;
 	uint32_t pending_events;

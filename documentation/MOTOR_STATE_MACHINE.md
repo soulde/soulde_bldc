@@ -122,6 +122,10 @@ ALIGN
 - `OBSERVER_VALIDATE`：检查磁链幅值、PLL 误差和估算速度持续满足阈值；
 - `OBSERVER_BLEND`：在规定时间内从开环角度平滑过渡到 observer。
 
+以上普通 sensorless 链路已经实现。observer 在开环控制期间仍由电流 ISR 后台更新；慢状态机
+检查磁链幅值和开环/observer 相位误差的连续有效时间，blend 使用最短圆周插值。启动总超时
+或 observer 始终不可信会锁存 `FAULT_SENSORLESS_START`。
+
 ### HFI
 
 ```text
@@ -413,7 +417,7 @@ typedef struct {
 
 ## 实现顺序
 
-当前完成第 1、2 步和第 3 步中的 encoder/Hall 启动有效性检查；后续条目仍按顺序推进。
+当前完成第 1、2、4 步和第 3 步中的 encoder/Hall 启动有效性检查；后续条目仍按顺序推进。
 
 1. 引入顶层状态、事件和 `motor_process()`，保持现有控制功能不变；
 2. 实现 DISABLED、ENABLED、STOPPING、BOOT、FAULT_LATCHED；

@@ -119,6 +119,16 @@ void foc_default_config(foc_config_t *config) {
 	config->current_off_delay = 0.1f;
 	config->sensor_start_timeout = 0.1f;
 	config->sensor_start_samples = 5U;
+	config->sensorless_align_current = 5.0f;
+	config->sensorless_align_time = 0.2f;
+	config->sensorless_start_current = 10.0f;
+	config->sensorless_start_speed = 300.0f;
+	config->sensorless_ramp_time = 0.5f;
+	config->observer_validate_time = 0.05f;
+	config->observer_flux_min_ratio = 0.2f;
+	config->observer_phase_error_max = 1.0f;
+	config->observer_blend_time = 0.1f;
+	config->sensorless_start_timeout = 2.0f;
 	config->hfi_max_electrical_speed = 300.0f;
 	config->hfi_start_cycles = 4U;
 }
@@ -152,6 +162,11 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 		config->stop_current_ramp, config->stop_current_threshold,
 		config->current_off_delay,
 		config->sensor_start_timeout,
+		config->sensorless_align_current, config->sensorless_align_time,
+		config->sensorless_start_current, config->sensorless_start_speed,
+		config->sensorless_ramp_time, config->observer_validate_time,
+		config->observer_flux_min_ratio, config->observer_phase_error_max,
+		config->observer_blend_time, config->sensorless_start_timeout,
 		config->hfi_max_electrical_speed
 	};
 	if (!all_finite(values, sizeof(values) / sizeof(values[0])) ||
@@ -199,6 +214,21 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 			config->current_off_delay < 0.0f ||
 			config->sensor_start_timeout <= 0.0f ||
 			config->sensor_start_samples == 0U ||
+			config->sensorless_align_current < 0.0f ||
+			config->sensorless_align_current > config->max_current ||
+			config->sensorless_align_time <= 0.0f ||
+			config->sensorless_start_current <= 0.0f ||
+			config->sensorless_start_current > config->max_current ||
+			config->sensorless_start_speed <= 0.0f ||
+			config->sensorless_ramp_time <= 0.0f ||
+			config->observer_validate_time <= 0.0f ||
+			config->observer_flux_min_ratio <= 0.0f ||
+			config->observer_flux_min_ratio > 1.0f ||
+			config->observer_phase_error_max <= 0.0f ||
+			config->observer_phase_error_max > 3.14159265359f ||
+			config->observer_blend_time <= 0.0f ||
+			config->sensorless_start_timeout <= config->sensorless_align_time +
+			config->sensorless_ramp_time + config->observer_validate_time ||
 			config->hfi_max_electrical_speed <= 0.0f ||
 			config->hfi_start_cycles == 0U) {
 		return false;

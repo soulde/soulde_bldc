@@ -5,6 +5,19 @@
 #include <math.h>
 #include <stddef.h>
 
+#define PI 3.14159265359f
+#define TWO_PI 6.28318530718f
+
+static float normalize_phase(float phase) {
+	phase = fmodf(phase, TWO_PI);
+	return phase < 0.0f ? phase + TWO_PI : phase;
+}
+
+static float phase_error(float target, float phase) {
+	float error = normalize_phase(target - phase);
+	return error > PI ? error - TWO_PI : error;
+}
+
 static float step_zero(float value, float step) {
 	if (value > step) {
 		return value - step;
@@ -21,13 +34,29 @@ static void enter_state(foc_t *foc, motor_state_t state) {
 }
 
 static void begin_start(foc_t *foc) {
-	foc->manager.start_state = START_SENSOR_CHECK;
+	foc->manager.start_state = foc->config.angle_source ==
+			ANGLE_SOURCE_SENSORLESS ? START_ALIGN : START_SENSOR_CHECK;
 	foc->manager.sensor_valid_samples = 0U;
 	foc->manager.start_id_target = foc->state.id_set;
 	foc->manager.start_iq_target = foc->state.iq_set;
-	foc->state.id_set = 0.0f;
+	foc->manager.start_phase = 0.0f;
+	foc->manager.start_speed = 0.0f;
+	foc->manager.start_state_time = 0.0f;
+	foc->manager.observer_valid_time = 0.0f;
+	foc->manager.observer_blend = 0.0f;
+	foc->manager.start_direction = foc->state.iq_set < 0.0f ? -1.0f : 1.0f;
+	if (foc->control_mode == CONTROL_MODE_SPEED && foc->state.speed_set < 0.0f) {
+		foc->manager.start_direction = -1.0f;
+	}
+	foc->state.id_set = foc->config.angle_source == ANGLE_SOURCE_SENSORLESS ?
+			foc->config.sensorless_align_current : 0.0f;
 	foc->state.iq_set = 0.0f;
 	enter_state(foc, MOTOR_STARTING);
+}
+
+static void enter_start_state(foc_t *foc, start_state_t state) {
+	foc->manager.start_state = state;
+	foc->manager.start_state_time = 0.0f;
 }
 
 static void finish_start(foc_t *foc) {
@@ -71,6 +100,78 @@ static void process_sensor_start(foc_t *foc) {
 	} else if (foc->manager.state_time >= foc->config.sensor_start_timeout) {
 		trigger_fault(foc, foc->config.angle_source == ANGLE_SOURCE_ENCODER ?
 				FAULT_ENCODER_INVALID : FAULT_HALL_INVALID);
+	}
+}
+
+static void process_sensorless_start(foc_t *foc, float dt) {
+	motor_manager_t *manager = &foc->manager;
+	const foc_config_t *config = &foc->config;
+	manager->start_state_time += dt;
+	if (manager->state_time >= config->sensorless_start_timeout) {
+		trigger_fault(foc, FAULT_SENSORLESS_START);
+		return;
+	}
+
+	switch (manager->start_state) {
+	case START_ALIGN:
+		foc->state.id_set = config->sensorless_align_current;
+		foc->state.iq_set = 0.0f;
+		manager->start_phase = 0.0f;
+		manager->start_speed = 0.0f;
+		if (manager->start_state_time >= config->sensorless_align_time) {
+			foc->state.id_set = 0.0f;
+			enter_start_state(foc, START_OPENLOOP_RAMP);
+		}
+		break;
+	case START_OPENLOOP_RAMP: {
+		float ramp = fminf(1.0f,
+				manager->start_state_time / config->sensorless_ramp_time);
+		manager->start_speed = manager->start_direction *
+				config->sensorless_start_speed * ramp;
+		manager->start_phase = normalize_phase(manager->start_phase +
+				manager->start_speed * dt);
+		foc->state.iq_set = manager->start_direction *
+				fminf(config->sensorless_start_current,
+				foc->state.current_limit);
+		if (ramp >= 1.0f) {
+			manager->observer_valid_time = 0.0f;
+			enter_start_state(foc, START_OBSERVER_VALIDATE);
+		}
+		break;
+	}
+	case START_OBSERVER_VALIDATE: {
+		manager->start_phase = normalize_phase(manager->start_phase +
+				manager->start_speed * dt);
+		float inductance = 0.5f * (config->motor_ld + config->motor_lq);
+		float flux_alpha = foc->state.observer_flux_alpha -
+				inductance * foc->state.i_alpha;
+		float flux_beta = foc->state.observer_flux_beta -
+				inductance * foc->state.i_beta;
+		float flux = sqrtf(flux_alpha * flux_alpha + flux_beta * flux_beta);
+		bool valid = flux >= config->motor_flux_linkage *
+				config->observer_flux_min_ratio &&
+				fabsf(phase_error(foc->state.observer_phase,
+				manager->start_phase)) <= config->observer_phase_error_max;
+		manager->observer_valid_time = valid ?
+				manager->observer_valid_time + dt : 0.0f;
+		if (manager->observer_valid_time >= config->observer_validate_time) {
+			manager->observer_blend = 0.0f;
+			enter_start_state(foc, START_OBSERVER_BLEND);
+		}
+		break;
+	}
+	case START_OBSERVER_BLEND:
+		manager->start_phase = normalize_phase(manager->start_phase +
+				manager->start_speed * dt);
+		manager->observer_blend = fminf(1.0f,
+				manager->start_state_time / config->observer_blend_time);
+		if (manager->observer_blend >= 1.0f) {
+			finish_start(foc);
+		}
+		break;
+	default:
+		trigger_fault(foc, FAULT_SENSORLESS_START);
+		break;
 	}
 }
 
@@ -146,8 +247,10 @@ void motor_process(foc_t *foc, float dt) {
 		if (foc->config.angle_source == ANGLE_SOURCE_ENCODER ||
 				foc->config.angle_source == ANGLE_SOURCE_HALL) {
 			process_sensor_start(foc);
+		} else if (foc->config.angle_source == ANGLE_SOURCE_SENSORLESS) {
+			process_sensorless_start(foc, dt);
 		} else {
-			// Sensorless and HFI receive their detailed startup substates next.
+			// HFI receives its detailed startup substates next.
 			finish_start(foc);
 		}
 		break;

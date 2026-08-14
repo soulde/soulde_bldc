@@ -72,6 +72,16 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->current_off_delay = 0.1f;
 	parameters->sensor_start_timeout = 0.1f;
 	parameters->sensor_start_samples = 5U;
+	parameters->sensorless_align_current = 5.0f;
+	parameters->sensorless_align_time = 0.2f;
+	parameters->sensorless_start_current = 10.0f;
+	parameters->sensorless_start_speed = 300.0f;
+	parameters->sensorless_ramp_time = 0.5f;
+	parameters->observer_validate_time = 0.05f;
+	parameters->observer_flux_min_ratio = 0.2f;
+	parameters->observer_phase_error_max = 1.0f;
+	parameters->observer_blend_time = 0.1f;
+	parameters->sensorless_start_timeout = 2.0f;
 	parameters->hfi_max_electrical_speed = 300.0f;
 	parameters->hfi_start_cycles = 4U;
 }
@@ -102,6 +112,15 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 		parameters->stop_current_ramp, parameters->stop_current_threshold,
 		parameters->current_off_delay,
 		parameters->sensor_start_timeout,
+		parameters->sensorless_align_current,
+		parameters->sensorless_align_time,
+		parameters->sensorless_start_current,
+		parameters->sensorless_start_speed, parameters->sensorless_ramp_time,
+		parameters->observer_validate_time,
+		parameters->observer_flux_min_ratio,
+		parameters->observer_phase_error_max,
+		parameters->observer_blend_time,
+		parameters->sensorless_start_timeout,
 		parameters->hfi_max_electrical_speed
 	};
 
@@ -153,6 +172,23 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->current_off_delay >= 0.0f &&
 			parameters->sensor_start_timeout > 0.0f &&
 			parameters->sensor_start_samples > 0U &&
+			parameters->sensorless_align_current >= 0.0f &&
+			parameters->sensorless_align_current <= parameters->max_current &&
+			parameters->sensorless_align_time > 0.0f &&
+			parameters->sensorless_start_current > 0.0f &&
+			parameters->sensorless_start_current <= parameters->max_current &&
+			parameters->sensorless_start_speed > 0.0f &&
+			parameters->sensorless_ramp_time > 0.0f &&
+			parameters->observer_validate_time > 0.0f &&
+			parameters->observer_flux_min_ratio > 0.0f &&
+			parameters->observer_flux_min_ratio <= 1.0f &&
+			parameters->observer_phase_error_max > 0.0f &&
+			parameters->observer_phase_error_max <= 3.14159265359f &&
+			parameters->observer_blend_time > 0.0f &&
+			parameters->sensorless_start_timeout >
+			parameters->sensorless_align_time +
+			parameters->sensorless_ramp_time +
+			parameters->observer_validate_time &&
 			parameters->hfi_max_electrical_speed > 0.0f &&
 			parameters->hfi_start_cycles > 0U;
 }
@@ -210,6 +246,16 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.current_off_delay = parameters->current_off_delay;
 	updated.sensor_start_timeout = parameters->sensor_start_timeout;
 	updated.sensor_start_samples = parameters->sensor_start_samples;
+	updated.sensorless_align_current = parameters->sensorless_align_current;
+	updated.sensorless_align_time = parameters->sensorless_align_time;
+	updated.sensorless_start_current = parameters->sensorless_start_current;
+	updated.sensorless_start_speed = parameters->sensorless_start_speed;
+	updated.sensorless_ramp_time = parameters->sensorless_ramp_time;
+	updated.observer_validate_time = parameters->observer_validate_time;
+	updated.observer_flux_min_ratio = parameters->observer_flux_min_ratio;
+	updated.observer_phase_error_max = parameters->observer_phase_error_max;
+	updated.observer_blend_time = parameters->observer_blend_time;
+	updated.sensorless_start_timeout = parameters->sensorless_start_timeout;
 	updated.hfi_max_electrical_speed = parameters->hfi_max_electrical_speed;
 	updated.hfi_start_cycles = parameters->hfi_start_cycles;
 	*config = updated;

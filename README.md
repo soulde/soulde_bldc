@@ -297,6 +297,11 @@ encoder/Hall 在 `STARTING` 中先执行零转矩检查。encoder 的机械角�
 `sensor_start_timeout` 会分别锁存 `FAULT_ENCODER_INVALID` 或 `FAULT_HALL_INVALID`。这两个参数
 位于 `host_parameters_t`，默认分别为 5 次和 100 ms。
 
+普通 sensorless 启动执行固定电角度 d 轴对齐、开环电角速度斜坡、observer 连续有效性检查和
+最短圆周角度混合。observer 检查同时要求磁链幅值达到配置比例，并且与开环角度误差不超过
+阈值；任一条件中断都会重新累计有效时间。整个过程超过 `sensorless_start_timeout` 会锁存
+`FAULT_SENSORLESS_START`。启动电流仍受运行时对称电流上限约束。
+
 ## 构建
 
 ```sh
@@ -357,7 +362,7 @@ HFI 支持 8/16/32 方向响应扫描、一/二次谐波角度估算、六矢量
 - 停止状态下的 offset 慢跟踪；
 - MTPA 和弱磁；
 - 电机参数、Hall table 和编码器参数的在线自动检测；
-- sensorless 和 HFI 的细分启动、验证及切换子状态；
+- HFI 的细分启动、极性验证及与 observer 双向切换子状态；
 - Hall 运行期边沿插值、非法跳变诊断及 observer 接管验证；
 - 相线断线、MOS 异常等更完整的诊断功能。
 

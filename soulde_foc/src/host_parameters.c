@@ -106,6 +106,13 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->detection_min_didt = 100.0f;
 	parameters->detection_max_inductance = 0.1f;
 	parameters->detection_inductance_cycles = 8U;
+	parameters->detection_flux_current = 5.0f;
+	parameters->detection_flux_speed = 500.0f;
+	parameters->detection_flux_ramp_time = 0.5f;
+	parameters->detection_flux_settle_time = 0.2f;
+	parameters->detection_flux_measure_time = 0.2f;
+	parameters->detection_flux_min_speed = 100.0f;
+	parameters->detection_max_flux_linkage = 1.0f;
 }
 
 bool host_parameters_validate(const host_parameters_t *parameters) {
@@ -158,7 +165,14 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 		parameters->detection_inductance_current,
 		parameters->detection_inductance_step_time,
 		parameters->detection_min_didt,
-		parameters->detection_max_inductance
+		parameters->detection_max_inductance,
+		parameters->detection_flux_current,
+		parameters->detection_flux_speed,
+		parameters->detection_flux_ramp_time,
+		parameters->detection_flux_settle_time,
+		parameters->detection_flux_measure_time,
+		parameters->detection_flux_min_speed,
+		parameters->detection_max_flux_linkage
 	};
 
 	return all_finite(values, sizeof(values) / sizeof(values[0])) &&
@@ -255,7 +269,17 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->detection_inductance_step_time > 0.0f &&
 			parameters->detection_min_didt > 0.0f &&
 			parameters->detection_max_inductance > 0.0f &&
-			parameters->detection_inductance_cycles > 0U;
+			parameters->detection_inductance_cycles > 0U &&
+			parameters->detection_flux_current > 0.0f &&
+			parameters->detection_flux_current <= parameters->max_current &&
+			parameters->detection_flux_speed > 0.0f &&
+			parameters->detection_flux_ramp_time > 0.0f &&
+			parameters->detection_flux_settle_time >= 0.0f &&
+			parameters->detection_flux_measure_time > 0.0f &&
+			parameters->detection_flux_min_speed > 0.0f &&
+			parameters->detection_flux_min_speed <
+			parameters->detection_flux_speed &&
+			parameters->detection_max_flux_linkage > 0.0f;
 }
 
 bool apply_host_parameters(foc_config_t *config,
@@ -349,6 +373,15 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.detection_max_inductance = parameters->detection_max_inductance;
 	updated.detection_inductance_cycles =
 			parameters->detection_inductance_cycles;
+	updated.detection_flux_current = parameters->detection_flux_current;
+	updated.detection_flux_speed = parameters->detection_flux_speed;
+	updated.detection_flux_ramp_time = parameters->detection_flux_ramp_time;
+	updated.detection_flux_settle_time = parameters->detection_flux_settle_time;
+	updated.detection_flux_measure_time =
+			parameters->detection_flux_measure_time;
+	updated.detection_flux_min_speed = parameters->detection_flux_min_speed;
+	updated.detection_max_flux_linkage =
+			parameters->detection_max_flux_linkage;
 	*config = updated;
 	return true;
 }

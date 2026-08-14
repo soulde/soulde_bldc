@@ -232,6 +232,13 @@ typedef struct {
 	float detection_min_didt;
 	float detection_max_inductance;
 	uint16_t detection_inductance_cycles;
+	float detection_flux_current;
+	float detection_flux_speed;
+	float detection_flux_ramp_time;
+	float detection_flux_settle_time;
+	float detection_flux_measure_time;
+	float detection_flux_min_speed;
+	float detection_max_flux_linkage;
 } foc_config_t;
 
 typedef struct {

@@ -643,6 +643,42 @@ int main(void) {
 	assert(near(inductance_result->motor_ld, 10.0e-6f));
 	assert(near(inductance_result->motor_lq, 20.0e-6f));
 
+	foc_config_t flux_config = detection_config;
+	flux_config.detection_flux_ramp_time = 0.003f;
+	flux_config.detection_flux_settle_time = 0.002f;
+	flux_config.detection_flux_measure_time = 0.003f;
+	foc_t flux_foc;
+	assert(foc_init(&flux_foc, &flux_config));
+	assert(request_parameter_detection(&flux_foc,
+			DETECT_PARAMETER_FLUX_LINKAGE));
+	motor_process(&flux_foc, 0.001f);
+	motor_process(&flux_foc, 0.001f);
+	assert(flux_foc.manager.detection_state == DETECT_FLUX_LINKAGE);
+	for (uint32_t i = 0U; i < 3U; i++) {
+		motor_process(&flux_foc, 0.001f);
+	}
+	assert(flux_foc.manager.detection_axis == 1U);
+	motor_process(&flux_foc, 0.001f);
+	motor_process(&flux_foc, 0.001f);
+	assert(flux_foc.manager.detection_axis == 2U);
+	for (uint32_t i = 0U; i < 3U; i++) {
+		flux_foc.state.electrical_speed = flux_config.detection_flux_speed;
+		flux_foc.state.id = 0.0f;
+		flux_foc.state.iq = flux_config.detection_flux_current;
+		flux_foc.state.vq = flux_config.motor_resistance *
+				flux_foc.state.iq + flux_foc.state.electrical_speed *
+				flux_config.motor_flux_linkage;
+		motor_process(&flux_foc, 0.001f);
+	}
+	assert(flux_foc.manager.detection_state == DETECT_VALIDATE);
+	motor_process(&flux_foc, 0.001f);
+	motor_process(&flux_foc, 0.001f);
+	const detection_result_t *flux_result =
+			get_parameter_detection_result(&flux_foc);
+	assert(flux_result->success);
+	assert(near(flux_result->motor_flux_linkage,
+			flux_config.motor_flux_linkage));
+
 	foc_t failed_foc;
 	test_calibration_allowed = false;
 	assert(!foc_init(&failed_foc, &config));

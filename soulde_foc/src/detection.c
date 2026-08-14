@@ -26,7 +26,7 @@ static void fail_detection(foc_t *foc, fault_code_t fault) {
 
 bool request_parameter_detection(foc_t *foc, uint32_t fields) {
 	const uint32_t supported = DETECT_PARAMETER_RESISTANCE |
-			DETECT_PARAMETER_INDUCTANCE;
+			DETECT_PARAMETER_INDUCTANCE | DETECT_PARAMETER_FLUX_LINKAGE;
 	if (foc == NULL || !foc->initialized || foc->fault != FAULT_NONE ||
 			foc->manager.state != MOTOR_DISABLED || fields == 0U ||
 			(fields & ~supported) != 0U) {
@@ -40,6 +40,7 @@ bool request_parameter_detection(foc_t *foc, uint32_t fields) {
 }
 
 static void begin_inductance_detection(foc_t *foc) {
+	foc->run_state = RUN_STATE_RUNNING;
 	foc->manager.detection_sum = 0.0f;
 	foc->manager.detection_sum_secondary = 0.0f;
 	foc->manager.detection_samples = 0U;
@@ -52,6 +53,20 @@ static void begin_inductance_detection(foc_t *foc) {
 			foc->state.current_limit);
 	foc->state.iq_set = 0.0f;
 	enter_detection_state(foc, DETECT_INDUCTANCE);
+}
+
+static void begin_flux_detection(foc_t *foc) {
+	foc->run_state = RUN_STATE_RUNNING;
+	foc->manager.detection_sum = 0.0f;
+	foc->manager.detection_samples = 0U;
+	foc->manager.detection_axis = 0U;
+	foc->control_mode = CONTROL_MODE_OPENLOOP;
+	foc->state.openloop_phase = 0.0f;
+	foc->state.openloop_speed = 0.0f;
+	foc->state.id_set = 0.0f;
+	foc->state.iq_set = fminf(foc->config.detection_flux_current,
+			foc->state.current_limit);
+	enter_detection_state(foc, DETECT_FLUX_LINKAGE);
 }
 
 void cancel_parameter_detection(foc_t *foc) {
@@ -109,8 +124,11 @@ void process_parameter_detection(foc_t *foc, float dt, bool cancel) {
 					foc->state.current_limit);
 			foc->state.iq_set = 0.0f;
 			enter_detection_state(foc, DETECT_RESISTANCE_SETTLE);
-		} else {
+		} else if ((foc->manager.detection_result.requested_fields &
+				DETECT_PARAMETER_INDUCTANCE) != 0U) {
 			begin_inductance_detection(foc);
+		} else {
+			begin_flux_detection(foc);
 		}
 		break;
 	}
@@ -142,6 +160,9 @@ void process_parameter_detection(foc_t *foc, float dt, bool cancel) {
 			if ((foc->manager.detection_result.requested_fields &
 					DETECT_PARAMETER_INDUCTANCE) != 0U) {
 				begin_inductance_detection(foc);
+			} else if ((foc->manager.detection_result.requested_fields &
+					DETECT_PARAMETER_FLUX_LINKAGE) != 0U) {
+				begin_flux_detection(foc);
 			} else {
 				stop_detection_output(foc);
 				enter_detection_state(foc, DETECT_VALIDATE);
@@ -226,7 +247,68 @@ void process_parameter_detection(foc_t *foc, float dt, bool cancel) {
 			fail_detection(foc, FAULT_DETECTION_FAILED);
 			break;
 		}
-		enter_detection_state(foc, DETECT_VALIDATE);
+		if ((foc->manager.detection_result.requested_fields &
+				DETECT_PARAMETER_FLUX_LINKAGE) != 0U) {
+			begin_flux_detection(foc);
+		} else {
+			enter_detection_state(foc, DETECT_VALIDATE);
+		}
+		break;
+	case DETECT_FLUX_LINKAGE:
+		if (foc->manager.detection_axis == 0U) {
+			float ramp = fminf(1.0f, foc->manager.detection_state_time /
+					foc->config.detection_flux_ramp_time);
+			foc->state.openloop_speed = foc->config.detection_flux_speed * ramp;
+			if (ramp >= 1.0f) {
+				foc->manager.detection_axis = 1U;
+				foc->manager.detection_state_time = 0.0f;
+			}
+		} else if (foc->manager.detection_axis == 1U) {
+			foc->state.openloop_speed = foc->config.detection_flux_speed;
+			if (foc->manager.detection_state_time >=
+					foc->config.detection_flux_settle_time) {
+				foc->manager.detection_axis = 2U;
+				foc->manager.detection_sum = 0.0f;
+				foc->manager.detection_samples = 0U;
+				foc->manager.detection_state_time = 0.0f;
+			}
+		} else {
+			float speed = foc->state.electrical_speed;
+			float resistance =
+					(foc->manager.detection_result.valid_fields &
+					DETECT_PARAMETER_RESISTANCE) != 0U ?
+					foc->manager.detection_result.motor_resistance :
+					foc->config.motor_resistance;
+			float ld = (foc->manager.detection_result.valid_fields &
+					DETECT_PARAMETER_INDUCTANCE) != 0U ?
+					foc->manager.detection_result.motor_ld : foc->config.motor_ld;
+			if (isfinite(speed) && isfinite(foc->state.vq) &&
+					isfinite(foc->state.iq) && isfinite(foc->state.id) &&
+					fabsf(speed) >= foc->config.detection_flux_min_speed) {
+				float flux = fabsf((foc->state.vq -
+						resistance * foc->state.iq) / speed -
+						ld * foc->state.id);
+				if (isfinite(flux) && flux > 0.0f &&
+						flux <= foc->config.detection_max_flux_linkage) {
+					foc->manager.detection_sum += flux;
+					foc->manager.detection_samples++;
+				}
+			}
+			if (foc->manager.detection_state_time >=
+					foc->config.detection_flux_measure_time) {
+				if (foc->manager.detection_samples == 0U) {
+					fail_detection(foc, FAULT_DETECTION_FAILED);
+					break;
+				}
+				foc->manager.detection_result.motor_flux_linkage =
+						foc->manager.detection_sum /
+						(float)foc->manager.detection_samples;
+				foc->manager.detection_result.valid_fields |=
+						DETECT_PARAMETER_FLUX_LINKAGE;
+				stop_detection_output(foc);
+				enter_detection_state(foc, DETECT_VALIDATE);
+			}
+		}
 		break;
 	case DETECT_VALIDATE:
 		if (((foc->manager.detection_result.requested_fields &

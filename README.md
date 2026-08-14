@@ -1,9 +1,8 @@
 # soulde_foc
 
-可移植的 C99 FOC 电流环静态库，固定面向低侧双分流和 V0 采样。首版从 `soulde_bldc`
-裁剪出同步电流采样、Clarke/Park、
-d/q PI、PMSM 解耦、电压限幅、逆 Park 和 SVM，并用 weak 平台函数隔离 ADC/DMA、角度、
-母线电压和 PWM 寄存器操作。
+可移植的 C99 FOC 静态库，固定面向低侧双分流和 V0 采样。从 `soulde_bldc` 裁剪并迁移了
+同步电流采样、Clarke/Park、d/q PI、PMSM 解耦、电压限幅、逆 Park、SVM、转子位置估算、
+电机运行状态机和在线参数检测，并用 weak 平台函数隔离硬件操作。
 
 ## 作为子目录使用
 
@@ -35,6 +34,7 @@ soulde_foc/soulde_foc/
 │   ├── rotor_estimation.h    observer、传感器融合和 HFI
 │   ├── host_parameters.h     上位机可调参数和配置映射
 │   ├── modulation.h          SVM 和 PWM 比较值
+│   ├── motor_state.h         顶层运行和启动状态机
 │   ├── protection.h          电压、电流保护和故障锁存
 │   ├── voltage_reconstruction.h  PWM 电压重建和死区补偿
 │   ├── app.h                 应用层命令
@@ -50,6 +50,7 @@ soulde_foc/soulde_foc/
     ├── rotor_estimation.c
     ├── host_parameters.c
     ├── modulation.c
+    ├── motor_state.c
     ├── protection.c
     ├── voltage_reconstruction.c
     ├── app.c
@@ -105,6 +106,10 @@ if (host_parameters_validate(&parameters)) {
 库本身不操作 Flash/EEPROM；`load_parameters()` 和 `save_parameters()` 由应用实现。所有需要保存
 的可调项都位于 `host_parameters_t`，`set_current()`、`set_speed()`、
 `set_runtime_current_limit()` 等只属于本次运行命令。
+
+在线检测的 `persist_detected_parameters()` 也由应用实现。它应按 `valid_fields` 把候选结果
+合并进自己的 `host_parameters_t` 并保存；weak 默认实现返回 `false`，因此未接入存储时检测
+不会被错误标记为成功。
 
 ## 平台移植
 
@@ -273,7 +278,8 @@ set_openloop_current(&motor_foc, current_a, electrical_rad_per_second);
 set_openloop_phase(&motor_foc, current_a, electrical_phase_rad);
 ```
 
-- 速度模式使用电角速度 PI 生成 `Iq`，反馈来自 `read_electrical_speed()`；
+- 速度模式使用电角速度 PI 生成 `Iq`；external 模式反馈来自 `read_electrical_speed()`，其他
+  角度源使用库内 PLL/估算速度；
 - 位置模式使用最短圆周误差的机械位置 PID 生成 `Iq`，反馈来自 weak
   `read_position()`；
 - 手刹模式强制电角度为 0，以电流环和 SVM 产生固定定子电流矢量，不是三相下管常开；
@@ -292,8 +298,8 @@ motor_process(&motor_foc, 0.001f);
 ```
 
 当前已接入 `UNINITIALIZED`、`CALIBRATING_OFFSETS`、`DISABLED`、`STARTING`、`ENABLED`、
-`STOPPING`、`BOOT` 和 `FAULT_LATCHED` 顶层路径。BOOT 只允许从 `DISABLED` 请求；平台必须
-实现 `write_boot_magic()` 和正常不返回的 `system_reset()`。
+`STOPPING`、`DETECTING`、`BOOT` 和 `FAULT_LATCHED` 顶层路径。BOOT 和在线检测都只允许从
+`DISABLED` 请求；平台必须实现 `write_boot_magic()` 和正常不返回的 `system_reset()`。
 
 encoder/Hall 在 `STARTING` 中先执行零转矩检查。encoder 的机械角必须连续返回有限值；Hall
 状态必须能由 `hall_table` 映射，并连续稳定 `sensor_start_samples` 次。检查时间超过
@@ -324,7 +330,8 @@ observer 核心算法、PLL、encoder/Hall 与 observer 融合和低侧 V0 采�
 
 HFI 支持 8/16/32 方向响应扫描、一/二次谐波角度估算、六矢量、d 轴单脉冲和双脉冲极性
 判定，以及 V3 的 ±45° 注入和 V5 的 d 轴注入。启动扫描完成前
-会禁止 `Iq` 输出，低速使用 HFI，超过 `hfi_max_electrical_speed` 后切换 observer。它只适合
+会禁止 `Iq` 输出，低速使用 HFI，持续超过 `hfi_exit_speed` 后切换 observer；
+`hfi_max_electrical_speed` 是注入的硬上限。它只适合
 具有足够凸极性的电机，需要正确的 `Ld/Lq`、电阻、磁链、死区和电流 offset，并且必须在真实
 硬件上调参验证；host 编译通过不代表 HFI 已在具体电机上验证。
 

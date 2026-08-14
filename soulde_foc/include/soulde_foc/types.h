@@ -196,6 +196,9 @@ typedef struct {
 	float stop_current_ramp;
 	float stop_current_threshold;
 	float current_off_delay;
+	float offset_tracking_rate;
+	float offset_tracking_interval;
+	float offset_tracking_max_error;
 	float sensor_start_timeout;
 	uint16_t sensor_start_samples;
 	float sensorless_align_current;
@@ -366,6 +369,9 @@ typedef struct {
 	float detection_previous_position;
 	float detection_position_delta;
 	detection_result_t detection_result;
+	float offset_tracking_time;
+	current_pair_t offset_tracking_pair;
+	bool offset_tracking_initialized;
 	uint16_t sensor_valid_samples;
 	uint8_t hall_state;
 	uint32_t pending_events;

@@ -32,6 +32,61 @@ current_pair_t select_current_pair(const uint32_t duty[3]) {
 	return CURRENT_PAIR_AB;
 }
 
+void track_current_offsets(foc_t *foc, float dt) {
+	if (foc == NULL || dt <= 0.0f || !foc->initialized ||
+			foc->manager.state != MOTOR_DISABLED ||
+			foc->config.offset_tracking_rate <= 0.0f) {
+		return;
+	}
+
+	motor_manager_t *manager = &foc->manager;
+	if (!manager->offset_tracking_initialized) {
+		manager->offset_tracking_pair = CURRENT_PAIR_AB;
+		manager->offset_tracking_time = 0.0f;
+		manager->offset_tracking_initialized = true;
+		foc->state.current_pair = CURRENT_PAIR_AB;
+		configure_current_sample_pair(CURRENT_PAIR_AB);
+		return;
+	}
+
+	manager->offset_tracking_time += dt;
+	if (manager->offset_tracking_time < foc->config.offset_tracking_interval) {
+		return;
+	}
+
+	float raw[2];
+	if (!read_current_samples_raw(raw) || !isfinite(raw[0]) ||
+			!isfinite(raw[1])) {
+		manager->offset_tracking_time = 0.0f;
+		return;
+	}
+
+	float *offset_adc1;
+	float *offset_adc2;
+	if (manager->offset_tracking_pair == CURRENT_PAIR_AB) {
+		offset_adc1 = &foc->state.current_offsets.adc1_a;
+		offset_adc2 = &foc->state.current_offsets.adc2_b;
+	} else {
+		offset_adc1 = &foc->state.current_offsets.adc1_b;
+		offset_adc2 = &foc->state.current_offsets.adc2_c;
+	}
+	if (fabsf(raw[0] - *offset_adc1) <=
+			foc->config.offset_tracking_max_error &&
+			fabsf(raw[1] - *offset_adc2) <=
+			foc->config.offset_tracking_max_error) {
+		float alpha = fminf(1.0f, foc->config.offset_tracking_rate *
+				manager->offset_tracking_time);
+		*offset_adc1 += alpha * (raw[0] - *offset_adc1);
+		*offset_adc2 += alpha * (raw[1] - *offset_adc2);
+	}
+
+	manager->offset_tracking_pair = manager->offset_tracking_pair ==
+			CURRENT_PAIR_AB ? CURRENT_PAIR_BC : CURRENT_PAIR_AB;
+	manager->offset_tracking_time = 0.0f;
+	foc->state.current_pair = manager->offset_tracking_pair;
+	configure_current_sample_pair(manager->offset_tracking_pair);
+}
+
 bool convert_current_samples(const current_offsets_t *offsets,
 		current_pair_t pair, const float raw[2], float current[3]) {
 	if (offsets == NULL || raw == NULL || current == NULL) {

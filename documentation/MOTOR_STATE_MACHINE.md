@@ -72,6 +72,9 @@ FAULT_LATCHED ── clear + safe ─→ DISABLED
 | `BOOT` | 关闭 | 写 boot magic 并复位 | 正常情况下不返回 |
 | `FAULT_LATCHED` | 关闭 | 查询故障、满足条件后清除 | 显式清除成功 |
 
+`DISABLED` 空闲期间会运行非阻塞 ADC offset 慢跟踪：AB/BC 组合交替配置，每次通道切换后等待
+配置周期，再以限速低通更新四路运行时 offset。启动、检测、BOOT 或故障状态不会执行慢跟踪。
+
 ## 启动子状态机
 
 ### Encoder
@@ -444,4 +447,4 @@ typedef struct {
 - 已完成：电阻、`Ld/Lq`、磁链、Hall table 和 encoder 自动检测；
 - 已完成：应用层候选参数持久化确认接口；
 - 部分完成：encoder/Hall 启动与传感器故障；
-- 未完成：完整运行期传感器诊断、相线/MOS 诊断、offset 慢跟踪、MTPA 和弱磁。
+- 未完成：完整运行期传感器诊断、相线/MOS 诊断、MTPA 和弱磁。

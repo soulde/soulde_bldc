@@ -134,6 +134,13 @@ static void process_stop(foc_t *foc) {
 	// Model the measured current decay that the real ISR would publish.
 	foc->state.current_abs = 0.0f;
 	for (uint32_t i = 0U; i < 200U; i++) {
+		if (test_configured_pair == CURRENT_PAIR_AB) {
+			test_raw[0] = 1000.0f;
+			test_raw[1] = 1020.0f;
+		} else if (test_configured_pair == CURRENT_PAIR_BC) {
+			test_raw[0] = 1010.0f;
+			test_raw[1] = 1030.0f;
+		}
 		motor_process(foc, 0.001f);
 	}
 }
@@ -252,6 +259,30 @@ int main(void) {
 	assert(!apply_host_parameters(&config, &parameters));
 	assert(near(config.max_duty, 0.95f));
 	assert(near(config.vd_max_fraction, 0.98f));
+
+	foc_config_t tracking_config = config;
+	tracking_config.offset_tracking_rate = 10.0f;
+	tracking_config.offset_tracking_interval = 0.002f;
+	foc_t tracking_foc;
+	assert(foc_init(&tracking_foc, &tracking_config));
+	motor_process(&tracking_foc, 0.001f);
+	test_raw[0] = 1002.0f;
+	test_raw[1] = 1022.0f;
+	motor_process(&tracking_foc, 0.001f);
+	motor_process(&tracking_foc, 0.001f);
+	assert(near(tracking_foc.state.current_offsets.adc1_a, 1000.04f));
+	assert(near(tracking_foc.state.current_offsets.adc2_b, 1020.04f));
+	test_raw[0] = 1013.0f;
+	test_raw[1] = 1033.0f;
+	motor_process(&tracking_foc, 0.001f);
+	motor_process(&tracking_foc, 0.001f);
+	assert(near(tracking_foc.state.current_offsets.adc1_b, 1010.06f));
+	assert(near(tracking_foc.state.current_offsets.adc2_c, 1030.06f));
+	test_raw[0] = 1200.0f;
+	test_raw[1] = 1200.0f;
+	motor_process(&tracking_foc, 0.001f);
+	motor_process(&tracking_foc, 0.001f);
+	assert(near(tracking_foc.state.current_offsets.adc1_a, 1000.04f));
 
 	foc_t foc;
 	assert(foc_init(&foc, &config));

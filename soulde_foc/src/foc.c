@@ -117,6 +117,9 @@ void foc_default_config(foc_config_t *config) {
 	config->stop_current_ramp = 500.0f;
 	config->stop_current_threshold = 0.5f;
 	config->current_off_delay = 0.1f;
+	config->offset_tracking_rate = 0.1f;
+	config->offset_tracking_interval = 0.01f;
+	config->offset_tracking_max_error = 50.0f;
 	config->sensor_start_timeout = 0.1f;
 	config->sensor_start_samples = 5U;
 	config->sensorless_align_current = 5.0f;
@@ -202,6 +205,8 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 		config->hfi_current_hysteresis,
 		config->stop_current_ramp, config->stop_current_threshold,
 		config->current_off_delay,
+		config->offset_tracking_rate, config->offset_tracking_interval,
+		config->offset_tracking_max_error,
 		config->sensor_start_timeout,
 		config->sensorless_align_current, config->sensorless_align_time,
 		config->sensorless_start_current, config->sensorless_start_speed,
@@ -274,6 +279,9 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 			config->stop_current_ramp <= 0.0f ||
 			config->stop_current_threshold < 0.0f ||
 			config->current_off_delay < 0.0f ||
+			config->offset_tracking_rate < 0.0f ||
+			config->offset_tracking_interval <= 0.0f ||
+			config->offset_tracking_max_error <= 0.0f ||
 			config->sensor_start_timeout <= 0.0f ||
 			config->sensor_start_samples == 0U ||
 			config->sensorless_align_current < 0.0f ||

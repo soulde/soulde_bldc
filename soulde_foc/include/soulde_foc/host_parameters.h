@@ -52,6 +52,9 @@ typedef struct {
 	float stop_current_ramp;
 	float stop_current_threshold;
 	float current_off_delay;
+	float offset_tracking_rate;
+	float offset_tracking_interval;
+	float offset_tracking_max_error;
 	float sensor_start_timeout;
 	uint16_t sensor_start_samples;
 	float sensorless_align_current;

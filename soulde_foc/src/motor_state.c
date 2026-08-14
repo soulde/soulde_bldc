@@ -1,4 +1,5 @@
 #include "soulde_foc/motor_state.h"
+#include "soulde_foc/current_sample.h"
 #include "soulde_foc/detection.h"
 #include "soulde_foc/platform.h"
 #include "soulde_foc/protection.h"
@@ -33,6 +34,10 @@ static float step_zero(float value, float step) {
 static void enter_state(foc_t *foc, motor_state_t state) {
 	foc->manager.state = state;
 	foc->manager.state_time = 0.0f;
+	if (state == MOTOR_DISABLED) {
+		foc->manager.offset_tracking_initialized = false;
+		foc->manager.offset_tracking_time = 0.0f;
+	}
 }
 
 static void begin_start(foc_t *foc) {
@@ -427,6 +432,8 @@ void motor_process(foc_t *foc, float dt) {
 		} else if ((events & MOTOR_EVENT_ENABLE) != 0U) {
 			foc->run_state = RUN_STATE_RUNNING;
 			begin_start(foc);
+		} else {
+			track_current_offsets(foc, dt);
 		}
 		break;
 	case MOTOR_STARTING:

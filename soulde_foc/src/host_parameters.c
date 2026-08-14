@@ -70,6 +70,9 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->stop_current_ramp = 500.0f;
 	parameters->stop_current_threshold = 0.5f;
 	parameters->current_off_delay = 0.1f;
+	parameters->offset_tracking_rate = 0.1f;
+	parameters->offset_tracking_interval = 0.01f;
+	parameters->offset_tracking_max_error = 50.0f;
 	parameters->sensor_start_timeout = 0.1f;
 	parameters->sensor_start_samples = 5U;
 	parameters->sensorless_align_current = 5.0f;
@@ -152,6 +155,9 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 		parameters->hfi_current_hysteresis,
 		parameters->stop_current_ramp, parameters->stop_current_threshold,
 		parameters->current_off_delay,
+		parameters->offset_tracking_rate,
+		parameters->offset_tracking_interval,
+		parameters->offset_tracking_max_error,
 		parameters->sensor_start_timeout,
 		parameters->sensorless_align_current,
 		parameters->sensorless_align_time,
@@ -242,6 +248,9 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->stop_current_ramp > 0.0f &&
 			parameters->stop_current_threshold >= 0.0f &&
 			parameters->current_off_delay >= 0.0f &&
+			parameters->offset_tracking_rate >= 0.0f &&
+			parameters->offset_tracking_interval > 0.0f &&
+			parameters->offset_tracking_max_error > 0.0f &&
 			parameters->sensor_start_timeout > 0.0f &&
 			parameters->sensor_start_samples > 0U &&
 			parameters->sensorless_align_current >= 0.0f &&
@@ -372,6 +381,9 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.stop_current_ramp = parameters->stop_current_ramp;
 	updated.stop_current_threshold = parameters->stop_current_threshold;
 	updated.current_off_delay = parameters->current_off_delay;
+	updated.offset_tracking_rate = parameters->offset_tracking_rate;
+	updated.offset_tracking_interval = parameters->offset_tracking_interval;
+	updated.offset_tracking_max_error = parameters->offset_tracking_max_error;
 	updated.sensor_start_timeout = parameters->sensor_start_timeout;
 	updated.sensor_start_samples = parameters->sensor_start_samples;
 	updated.sensorless_align_current = parameters->sensorless_align_current;

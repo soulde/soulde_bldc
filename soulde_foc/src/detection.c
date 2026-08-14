@@ -156,6 +156,7 @@ void process_parameter_detection(foc_t *foc, float dt, bool cancel) {
 		stop_detection_output(foc);
 		enter_detection_state(foc, DETECT_CANCELLED);
 		foc->manager.state = MOTOR_DISABLED;
+		foc->manager.offset_tracking_initialized = false;
 		return;
 	}
 
@@ -528,6 +529,7 @@ void process_parameter_detection(foc_t *foc, float dt, bool cancel) {
 		foc->manager.detection_result.success = true;
 		enter_detection_state(foc, DETECT_COMPLETE);
 		foc->manager.state = MOTOR_DISABLED;
+		foc->manager.offset_tracking_initialized = false;
 		break;
 	default:
 		fail_detection(foc, FAULT_DETECTION_FAILED);

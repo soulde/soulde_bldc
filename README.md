@@ -199,6 +199,24 @@ target_compile_definitions(soulde_foc PUBLIC
 `begin_current_offset_calibration()` 应确认功率级无输出且电机无电流；
 `delay_microseconds()` 用于 ADC channel 切换后的硬件稳定等待。
 
+### 停止状态 offset 慢跟踪
+
+`motor_process()` 在 `MOTOR_DISABLED` 且没有启动、检测或 BOOT 请求时自动执行 offset 慢跟踪。
+PWM 保持关闭，状态机先配置 AB，等待 `offset_tracking_interval` 后读取 ADC1-A/ADC2-B，再配置
+BC 并在下一周期更新 ADC1-B/ADC2-C。当前配置的 pair 同步写入 `foc.state.current_pair`，因此
+慢跟踪期间收到启动请求也不会错误解释第一组 DMA 样本。
+
+每次更新使用：
+
+```c
+alpha = min(1, offset_tracking_rate * elapsed_time);
+offset += alpha * (raw - offset);
+```
+
+两路原始样本都必须为有限值，且与当前 offset 的差都不超过
+`offset_tracking_max_error` ADC counts，否则整组拒绝。三个参数都位于 `host_parameters_t`；
+`offset_tracking_rate = 0` 可以关闭慢跟踪。offset 仍只保存在运行状态，不进入持久化配置。
+
 板级工程通过 CMake 编译定义提供采样电路参数：
 
 ```cmake
@@ -379,7 +397,6 @@ HFI 启动现已拆分为 `PRECHECK → SETTLE → SCAN → RESOLVE_POLARITY →
 
 以下功能是**尚未迁移，但以后可以继续迁移**：
 
-- 停止状态下的 offset 慢跟踪；
 - MTPA 和弱磁；
 - Encoder 增量 index 搜索、运行期丢失诊断及 observer 接管验证；
 - Hall 运行期边沿插值、非法跳变诊断及 observer 接管验证；

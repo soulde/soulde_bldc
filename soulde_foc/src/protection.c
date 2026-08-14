@@ -70,5 +70,6 @@ bool clear_fault(foc_t *foc) {
 	foc->state.bus_voltage = voltage;
 	foc->fault = FAULT_NONE;
 	foc->manager.state = MOTOR_DISABLED;
+	foc->manager.offset_tracking_initialized = false;
 	return true;
 }

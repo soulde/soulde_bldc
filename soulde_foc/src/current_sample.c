@@ -167,6 +167,7 @@ void current_sample_isr(foc_t *foc, float dt) {
 			!foc->state.hfi_ready) {
 		foc->state.iq_set = 0.0f;
 	}
+	update_current_reference(foc, dt);
 	limit_current_targets(foc);
 	control_current(foc, dt);
 	apply_hfi_injection(foc);

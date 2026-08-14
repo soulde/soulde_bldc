@@ -17,6 +17,14 @@ typedef struct {
 	float motor_lq;
 	float motor_flux_linkage;
 	decoupling_mode_t decoupling_mode;
+	bool mtpa_enabled;
+	float mtpa_max_current;
+	bool field_weakening_enabled;
+	float field_weakening_start_speed;
+	float field_weakening_voltage_fraction;
+	float field_weakening_gain;
+	float field_weakening_max_current;
+	float field_weakening_ramp_down;
 	float max_current;
 	float max_duty;
 	float overmod_factor;

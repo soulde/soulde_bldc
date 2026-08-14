@@ -30,6 +30,7 @@ soulde_foc/soulde_foc/
 │   ├── detection.h           在线参数检测请求、取消和候选结果
 │   ├── transforms.h          Clarke、Park、逆 Park
 │   ├── current_control.h     d/q PI、解耦和限幅
+│   ├── current_reference.h   MTPA 和弱磁电流参考
 │   ├── outer_control.h       速度、位置和开环目标生成
 │   ├── rotor_estimation.h    observer、传感器融合和 HFI
 │   ├── host_parameters.h     上位机可调参数和配置映射
@@ -46,6 +47,7 @@ soulde_foc/soulde_foc/
     ├── detection.c
     ├── transforms.c
     ├── current_control.c
+    ├── current_reference.c
     ├── outer_control.c
     ├── rotor_estimation.c
     ├── host_parameters.c
@@ -341,6 +343,22 @@ cmake --build build
 顶级工程配置时 CMake 会提示缺少顶层 `project()`，并且顶层 `ctest` 不会发现测试；库编译和
 测试程序本身不受影响。常规用法是把整个外层目录复制进已有 CMake 工程。
 
+### MTPA 和弱磁
+
+`MTPA` 根据 `motor_ld`、`motor_lq`、`motor_flux_linkage` 和当前 `Iq` 目标计算负
+`Id`。它只对 `Lq > Ld` 的内嵌式永磁电机生效；表贴式电机或无凸极参数会自动得到零
+`MTPA Id`。
+
+弱磁根据上一 PWM 周期 `Vd/Vq` 占可用电压的比例积分生成负 `Id`。超过
+`field_weakening_start_speed` 且电压利用率高于
+`field_weakening_voltage_fraction` 时增加弱磁电流，退出转速区间后按
+`field_weakening_ramp_down` 回零。最终 `Id` 是 MTPA 与弱磁两部分之和，再由总电流圆限幅为
+`Iq` 留出余量。
+
+两项功能默认关闭。所有开关、最大电流、启用转速、目标电压利用率、积分增益和退出斜率都在
+`host_parameters_t` 中配置，并通过 `apply_host_parameters()` 在下次 `foc_init()` 生效。仅电流、
+制动、速度和位置模式使用这些参考；启动、检测、手刹和开环流程不受影响。
+
 ## 当前范围
 
 已实现电流、制动、速度、位置、手刹、旋转开环和固定相位开环模式，以及全部 7 种 VESC
@@ -397,7 +415,6 @@ HFI 启动现已拆分为 `PRECHECK → SETTLE → SCAN → RESOLVE_POLARITY →
 
 以下功能是**尚未迁移，但以后可以继续迁移**：
 
-- MTPA 和弱磁；
 - Encoder 增量 index 搜索、运行期丢失诊断及 observer 接管验证；
 - Hall 运行期边沿插值、非法跳变诊断及 observer 接管验证；
 - 相线断线、MOS 异常等更完整的诊断功能。

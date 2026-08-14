@@ -244,6 +244,13 @@ typedef struct {
 	uint16_t detection_hall_rotations;
 	uint16_t detection_hall_min_samples;
 	float detection_hall_timeout;
+	float detection_encoder_current;
+	float detection_encoder_speed;
+	float detection_encoder_settle_time;
+	uint16_t detection_encoder_electrical_rotations;
+	float detection_encoder_min_motion;
+	uint16_t detection_encoder_max_pole_pairs;
+	float detection_encoder_timeout;
 } foc_config_t;
 
 typedef struct {
@@ -356,6 +363,8 @@ typedef struct {
 	float detection_hall_sin[8];
 	float detection_hall_cos[8];
 	uint16_t detection_hall_samples[8];
+	float detection_previous_position;
+	float detection_position_delta;
 	detection_result_t detection_result;
 	uint16_t sensor_valid_samples;
 	uint8_t hall_state;

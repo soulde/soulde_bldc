@@ -9,6 +9,21 @@
 #define PI 3.14159265359f
 #define TWO_PI 6.28318530718f
 
+static float normalize_phase(float phase) {
+	phase = fmodf(phase, TWO_PI);
+	return phase < 0.0f ? phase + TWO_PI : phase;
+}
+
+static float wrapped_delta(float current, float previous) {
+	float delta = fmodf(current - previous, TWO_PI);
+	if (delta > PI) {
+		delta -= TWO_PI;
+	} else if (delta < -PI) {
+		delta += TWO_PI;
+	}
+	return delta;
+}
+
 static void enter_detection_state(foc_t *foc, detection_state_t state) {
 	foc->manager.detection_state = state;
 	foc->manager.detection_state_time = 0.0f;
@@ -30,7 +45,7 @@ static void fail_detection(foc_t *foc, fault_code_t fault) {
 bool request_parameter_detection(foc_t *foc, uint32_t fields) {
 	const uint32_t supported = DETECT_PARAMETER_RESISTANCE |
 			DETECT_PARAMETER_INDUCTANCE | DETECT_PARAMETER_FLUX_LINKAGE |
-			DETECT_PARAMETER_HALL_TABLE;
+			DETECT_PARAMETER_HALL_TABLE | DETECT_PARAMETER_ENCODER;
 	if (foc == NULL || !foc->initialized || foc->fault != FAULT_NONE ||
 			foc->manager.state != MOTOR_DISABLED || fields == 0U ||
 			(fields & ~supported) != 0U) {
@@ -91,6 +106,19 @@ static void begin_hall_detection(foc_t *foc) {
 		foc->manager.detection_result.hall_table[index] = -1;
 	}
 	enter_detection_state(foc, DETECT_HALL_TABLE);
+}
+
+static void begin_encoder_detection(foc_t *foc) {
+	foc->run_state = RUN_STATE_RUNNING;
+	foc->control_mode = CONTROL_MODE_OPENLOOP_PHASE;
+	foc->state.openloop_phase = 0.0f;
+	foc->state.openloop_speed = 0.0f;
+	foc->state.id_set = fminf(foc->config.detection_encoder_current,
+			foc->state.current_limit);
+	foc->state.iq_set = 0.0f;
+	foc->manager.detection_axis = 0U;
+	foc->manager.detection_position_delta = 0.0f;
+	enter_detection_state(foc, DETECT_ENCODER);
 }
 
 void cancel_parameter_detection(foc_t *foc) {
@@ -154,8 +182,11 @@ void process_parameter_detection(foc_t *foc, float dt, bool cancel) {
 		} else if ((foc->manager.detection_result.requested_fields &
 				DETECT_PARAMETER_FLUX_LINKAGE) != 0U) {
 			begin_flux_detection(foc);
-		} else {
+		} else if ((foc->manager.detection_result.requested_fields &
+				DETECT_PARAMETER_HALL_TABLE) != 0U) {
 			begin_hall_detection(foc);
+		} else {
+			begin_encoder_detection(foc);
 		}
 		break;
 	}
@@ -193,6 +224,9 @@ void process_parameter_detection(foc_t *foc, float dt, bool cancel) {
 			} else if ((foc->manager.detection_result.requested_fields &
 					DETECT_PARAMETER_HALL_TABLE) != 0U) {
 				begin_hall_detection(foc);
+			} else if ((foc->manager.detection_result.requested_fields &
+					DETECT_PARAMETER_ENCODER) != 0U) {
+				begin_encoder_detection(foc);
 			} else {
 				stop_detection_output(foc);
 				enter_detection_state(foc, DETECT_VALIDATE);
@@ -283,6 +317,9 @@ void process_parameter_detection(foc_t *foc, float dt, bool cancel) {
 		} else if ((foc->manager.detection_result.requested_fields &
 				DETECT_PARAMETER_HALL_TABLE) != 0U) {
 			begin_hall_detection(foc);
+		} else if ((foc->manager.detection_result.requested_fields &
+				DETECT_PARAMETER_ENCODER) != 0U) {
+			begin_encoder_detection(foc);
 		} else {
 			enter_detection_state(foc, DETECT_VALIDATE);
 		}
@@ -342,6 +379,9 @@ void process_parameter_detection(foc_t *foc, float dt, bool cancel) {
 				if ((foc->manager.detection_result.requested_fields &
 						DETECT_PARAMETER_HALL_TABLE) != 0U) {
 					begin_hall_detection(foc);
+				} else if ((foc->manager.detection_result.requested_fields &
+						DETECT_PARAMETER_ENCODER) != 0U) {
+					begin_encoder_detection(foc);
 				} else {
 					enter_detection_state(foc, DETECT_VALIDATE);
 				}
@@ -388,10 +428,80 @@ void process_parameter_detection(foc_t *foc, float dt, bool cancel) {
 				foc->manager.detection_result.valid_fields |=
 						DETECT_PARAMETER_HALL_TABLE;
 				stop_detection_output(foc);
-				enter_detection_state(foc, DETECT_VALIDATE);
+				if ((foc->manager.detection_result.requested_fields &
+						DETECT_PARAMETER_ENCODER) != 0U) {
+					begin_encoder_detection(foc);
+				} else {
+					enter_detection_state(foc, DETECT_VALIDATE);
+				}
 			} else if (foc->manager.detection_state_time >=
 					foc->config.detection_hall_timeout) {
 				fail_detection(foc, FAULT_DETECTION_FAILED);
+			}
+		}
+		break;
+	}
+	case DETECT_ENCODER: {
+		if (foc->manager.detection_state_time >=
+				foc->config.detection_encoder_timeout) {
+			fail_detection(foc, FAULT_DETECTION_FAILED);
+			break;
+		}
+		float position = read_position();
+		if (!isfinite(position)) {
+			fail_detection(foc, FAULT_DETECTION_FAILED);
+			break;
+		}
+		if (foc->manager.detection_axis == 0U) {
+			if (foc->manager.detection_state_time >=
+					foc->config.detection_encoder_settle_time) {
+				foc->manager.detection_previous_position = position;
+				foc->manager.detection_position_delta = 0.0f;
+				foc->manager.detection_axis = 1U;
+				foc->manager.detection_state_time = 0.0f;
+				foc->control_mode = CONTROL_MODE_OPENLOOP;
+				foc->state.id_set = 0.0f;
+				foc->state.iq_set = fminf(
+						foc->config.detection_encoder_current,
+						foc->state.current_limit);
+				foc->state.openloop_speed =
+						foc->config.detection_encoder_speed;
+			}
+		} else {
+			foc->manager.detection_position_delta += wrapped_delta(position,
+					foc->manager.detection_previous_position);
+			foc->manager.detection_previous_position = position;
+			float electrical_travel = TWO_PI *
+					(float)foc->config.detection_encoder_electrical_rotations;
+			float rotation_time = electrical_travel /
+					foc->config.detection_encoder_speed;
+			if (foc->manager.detection_state_time >= rotation_time) {
+				float mechanical_travel =
+						fabsf(foc->manager.detection_position_delta);
+				if (mechanical_travel <
+						foc->config.detection_encoder_min_motion) {
+					fail_detection(foc, FAULT_DETECTION_FAILED);
+					break;
+				}
+				uint32_t pole_pairs = (uint32_t)lroundf(
+						electrical_travel / mechanical_travel);
+				if (pole_pairs == 0U || pole_pairs >
+						foc->config.detection_encoder_max_pole_pairs) {
+					fail_detection(foc, FAULT_DETECTION_FAILED);
+					break;
+				}
+				bool inverted = foc->manager.detection_position_delta < 0.0f;
+				float corrected_position = inverted ? -position : position;
+				foc->manager.detection_result.motor_pole_pairs =
+						(uint16_t)pole_pairs;
+				foc->manager.detection_result.encoder_inverted = inverted;
+				foc->manager.detection_result.encoder_electrical_offset =
+						normalize_phase(foc->state.openloop_phase -
+						corrected_position * (float)pole_pairs);
+				foc->manager.detection_result.valid_fields |=
+						DETECT_PARAMETER_ENCODER;
+				stop_detection_output(foc);
+				enter_detection_state(foc, DETECT_VALIDATE);
 			}
 		}
 		break;

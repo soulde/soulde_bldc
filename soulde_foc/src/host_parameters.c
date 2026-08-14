@@ -118,6 +118,13 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->detection_hall_rotations = 2U;
 	parameters->detection_hall_min_samples = 10U;
 	parameters->detection_hall_timeout = 5.0f;
+	parameters->detection_encoder_current = 3.0f;
+	parameters->detection_encoder_speed = 50.0f;
+	parameters->detection_encoder_settle_time = 0.2f;
+	parameters->detection_encoder_electrical_rotations = 4U;
+	parameters->detection_encoder_min_motion = 0.1f;
+	parameters->detection_encoder_max_pole_pairs = 64U;
+	parameters->detection_encoder_timeout = 5.0f;
 }
 
 bool host_parameters_validate(const host_parameters_t *parameters) {
@@ -180,7 +187,12 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 		parameters->detection_max_flux_linkage,
 		parameters->detection_hall_current,
 		parameters->detection_hall_speed,
-		parameters->detection_hall_timeout
+		parameters->detection_hall_timeout,
+		parameters->detection_encoder_current,
+		parameters->detection_encoder_speed,
+		parameters->detection_encoder_settle_time,
+		parameters->detection_encoder_min_motion,
+		parameters->detection_encoder_timeout
 	};
 
 	return all_finite(values, sizeof(values) / sizeof(values[0])) &&
@@ -295,7 +307,18 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->detection_hall_min_samples > 0U &&
 			parameters->detection_hall_timeout >
 			6.28318530718f * (float)parameters->detection_hall_rotations /
-			parameters->detection_hall_speed;
+			parameters->detection_hall_speed &&
+			parameters->detection_encoder_current > 0.0f &&
+			parameters->detection_encoder_current <= parameters->max_current &&
+			parameters->detection_encoder_speed > 0.0f &&
+			parameters->detection_encoder_settle_time >= 0.0f &&
+			parameters->detection_encoder_electrical_rotations > 0U &&
+			parameters->detection_encoder_min_motion > 0.0f &&
+			parameters->detection_encoder_max_pole_pairs > 0U &&
+			parameters->detection_encoder_timeout >
+			parameters->detection_encoder_settle_time + 6.28318530718f *
+			(float)parameters->detection_encoder_electrical_rotations /
+			parameters->detection_encoder_speed;
 }
 
 bool apply_host_parameters(foc_config_t *config,
@@ -404,6 +427,17 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.detection_hall_min_samples =
 			parameters->detection_hall_min_samples;
 	updated.detection_hall_timeout = parameters->detection_hall_timeout;
+	updated.detection_encoder_current = parameters->detection_encoder_current;
+	updated.detection_encoder_speed = parameters->detection_encoder_speed;
+	updated.detection_encoder_settle_time =
+			parameters->detection_encoder_settle_time;
+	updated.detection_encoder_electrical_rotations =
+			parameters->detection_encoder_electrical_rotations;
+	updated.detection_encoder_min_motion =
+			parameters->detection_encoder_min_motion;
+	updated.detection_encoder_max_pole_pairs =
+			parameters->detection_encoder_max_pole_pairs;
+	updated.detection_encoder_timeout = parameters->detection_encoder_timeout;
 	*config = updated;
 	return true;
 }

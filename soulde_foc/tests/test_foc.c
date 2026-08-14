@@ -714,6 +714,71 @@ int main(void) {
 	assert(hall_detection_result->hall_table[7] == -1);
 	test_hall_valid = false;
 
+	foc_config_t encoder_detection_config = detection_config;
+	encoder_detection_config.detection_encoder_speed = 1000.0f;
+	encoder_detection_config.detection_encoder_settle_time = 0.002f;
+	encoder_detection_config.detection_encoder_electrical_rotations = 1U;
+	encoder_detection_config.detection_encoder_timeout = 0.05f;
+	foc_t encoder_detection_foc;
+	assert(foc_init(&encoder_detection_foc, &encoder_detection_config));
+	const float detected_offset = 0.3f;
+	const float detected_pole_pairs = 7.0f;
+	test_position = -detected_offset / detected_pole_pairs;
+	assert(request_parameter_detection(&encoder_detection_foc,
+			DETECT_PARAMETER_ENCODER));
+	motor_process(&encoder_detection_foc, 0.001f);
+	motor_process(&encoder_detection_foc, 0.001f);
+	assert(encoder_detection_foc.manager.detection_state == DETECT_ENCODER);
+	motor_process(&encoder_detection_foc, 0.001f);
+	motor_process(&encoder_detection_foc, 0.001f);
+	assert(encoder_detection_foc.manager.detection_axis == 1U);
+	for (uint32_t sample = 0U; sample < 7U; sample++) {
+		test_position += 2.0f * 3.14159265359f /
+				(detected_pole_pairs * 7.0f);
+		encoder_detection_foc.state.openloop_phase = fmodf(
+				2.0f * 3.14159265359f * (float)(sample + 1U) / 7.0f,
+				2.0f * 3.14159265359f);
+		motor_process(&encoder_detection_foc, 0.001f);
+	}
+	assert(encoder_detection_foc.manager.detection_state == DETECT_VALIDATE);
+	motor_process(&encoder_detection_foc, 0.001f);
+	motor_process(&encoder_detection_foc, 0.001f);
+	const detection_result_t *encoder_detection_result =
+			get_parameter_detection_result(&encoder_detection_foc);
+	assert(encoder_detection_result->success);
+	assert(encoder_detection_result->motor_pole_pairs == 7U);
+	assert(!encoder_detection_result->encoder_inverted);
+	assert(near(encoder_detection_result->encoder_electrical_offset,
+			detected_offset));
+
+	foc_t inverted_encoder_foc;
+	assert(foc_init(&inverted_encoder_foc, &encoder_detection_config));
+	const float inverted_offset = 0.4f;
+	test_position = inverted_offset / detected_pole_pairs;
+	assert(request_parameter_detection(&inverted_encoder_foc,
+			DETECT_PARAMETER_ENCODER));
+	motor_process(&inverted_encoder_foc, 0.001f);
+	motor_process(&inverted_encoder_foc, 0.001f);
+	motor_process(&inverted_encoder_foc, 0.001f);
+	motor_process(&inverted_encoder_foc, 0.001f);
+	for (uint32_t sample = 0U; sample < 7U; sample++) {
+		test_position -= 2.0f * 3.14159265359f /
+				(detected_pole_pairs * 7.0f);
+		inverted_encoder_foc.state.openloop_phase = fmodf(
+				2.0f * 3.14159265359f * (float)(sample + 1U) / 7.0f,
+				2.0f * 3.14159265359f);
+		motor_process(&inverted_encoder_foc, 0.001f);
+	}
+	motor_process(&inverted_encoder_foc, 0.001f);
+	motor_process(&inverted_encoder_foc, 0.001f);
+	const detection_result_t *inverted_encoder_result =
+			get_parameter_detection_result(&inverted_encoder_foc);
+	assert(inverted_encoder_result->success);
+	assert(inverted_encoder_result->encoder_inverted);
+	assert(inverted_encoder_result->motor_pole_pairs == 7U);
+	assert(near(inverted_encoder_result->encoder_electrical_offset,
+			inverted_offset));
+
 	foc_t failed_foc;
 	test_calibration_allowed = false;
 	assert(!foc_init(&failed_foc, &config));

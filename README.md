@@ -374,18 +374,17 @@ HFI 启动现已拆分为 `PRECHECK → SETTLE → SCAN → RESOLVE_POLARITY →
 
 - 停止状态下的 offset 慢跟踪；
 - MTPA 和弱磁；
-- `Ld/Lq`、磁链、Hall table 和编码器参数的在线自动检测；
 - Hall 运行期边沿插值、非法跳变诊断及 observer 接管验证；
 - 相线断线、MOS 异常等更完整的诊断功能。
 
-当前已包含顶层运行状态机、sensorless/HFI 细分启动状态机和在线电阻、`Ld/Lq`、磁链、Hall table 检测；
-其余检测字段仍在
-迁移。绘图诊断不实现。HFI V2/V4 因为与“低侧分流、仅 V0”的硬件边界冲突而明确不实现；
+当前已包含顶层运行状态机、sensorless/HFI 细分启动状态机，以及在线电阻、`Ld/Lq`、磁链、
+Hall table 和 encoder 参数检测。绘图诊断不实现。HFI V2/V4 因为与“低侧分流、仅 V0”的
+硬件边界冲突而明确不实现；
 不能把当前库视为包含所有硬件采样方式的完整 VESC 功能集。
 
-### 在线电阻、电感与磁链检测
+### 在线电阻、电感、磁链和传感器检测
 
-在线检测只能从 `MOTOR_DISABLED` 请求，可单独或组合检测电阻、电感和磁链：
+在线检测只能从 `MOTOR_DISABLED` 请求，各字段可以单独或组合检测：
 
 ```c
 request_parameter_detection(&motor_foc, DETECT_PARAMETER_RESISTANCE);
@@ -393,7 +392,8 @@ request_parameter_detection(&motor_foc,
 		DETECT_PARAMETER_RESISTANCE |
 		DETECT_PARAMETER_INDUCTANCE |
 		DETECT_PARAMETER_FLUX_LINKAGE |
-		DETECT_PARAMETER_HALL_TABLE);
+		DETECT_PARAMETER_HALL_TABLE |
+		DETECT_PARAMETER_ENCODER);
 cancel_parameter_detection(&motor_foc);
 const detection_result_t *result =
 		get_parameter_detection_result(&motor_foc);
@@ -409,8 +409,8 @@ const detection_result_t *result =
 `Ld/Lq` 在锁定电角度下分别施加多周期上升/下降电流阶跃，按
 `L = abs((Vaxis - R·Iaxis) / (dIaxis/dt))` 计算并过滤无效样本。若同一次请求包含电阻检测，
 电感步骤使用刚得到的候选电阻；否则使用当前配置电阻。`Ld/Lq` 分别保留，因此其差值可直接
-用于凸极性和 HFI 适用性判断。当前请求包含 Hall 或 encoder 等尚未实现字段时会明确返回
-失败，而不是假装检测成功。
+用于凸极性和 HFI 适用性判断。请求包含未知字段时会明确返回失败，而不是忽略字段或产生
+虚假的完整结果。
 
 磁链步骤以受限 `Iq` 开环升到配置电角速度，等待稳定后按
 `lambda = abs((Vq - R·Iq) / omega_e - Ld·Id)` 多次平均。电角速度低于最小检测速度、结果非
@@ -420,6 +420,11 @@ const detection_result_t *result =
 Hall table 检测同样使用正向开环旋转，对原始 Hall 状态 `1..6` 分别累计电角度的正弦/余弦
 圆周均值，再量化为六个电气扇区。每个状态必须达到最小样本数，并且最终六个扇区必须互不
 重复；0 和 7 始终写为无效 `-1`。采样覆盖不足会继续运行到 `detection_hall_timeout`，而不是
-保存残缺表。目前尚未实现的检测字段只剩 encoder 参数。
+保存残缺表。
+
+Encoder 检测先固定电角度并施加 d 轴电流完成转子对齐，再正向旋转指定电气圈数。机械角按
+最短圆周差展开，通过 `electrical_travel / abs(mechanical_travel)` 得到极对数，通过机械角
+变化符号得到 `encoder_inverted`，最后由命令电角度和修正后的机械角计算
+`encoder_electrical_offset`。机械运动不足、角度无效或极对数超限都会使检测失败。
 
 本项目的裁剪来源为 GPL-3.0 的 VESC firmware，因此本仓库同样采用 GPL-3.0-or-later。

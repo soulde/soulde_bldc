@@ -100,6 +100,13 @@ typedef struct {
 	uint16_t detection_hall_rotations;
 	uint16_t detection_hall_min_samples;
 	float detection_hall_timeout;
+	float detection_encoder_current;
+	float detection_encoder_speed;
+	float detection_encoder_settle_time;
+	uint16_t detection_encoder_electrical_rotations;
+	float detection_encoder_min_motion;
+	uint16_t detection_encoder_max_pole_pairs;
+	float detection_encoder_timeout;
 } host_parameters_t;
 
 void host_parameters_default(host_parameters_t *parameters);

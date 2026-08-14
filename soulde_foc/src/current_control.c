@@ -5,6 +5,7 @@
 #include <stddef.h>
 
 #define ONE_BY_SQRT3 0.57735026919f
+#define TWO_BY_SQRT3 1.15470053838f
 
 void limit_current_targets(foc_t *foc) {
 	if (foc == NULL) {
@@ -64,6 +65,13 @@ void control_current(foc_t *foc, float dt) {
 	float voltage_normalize = 1.5f / bus_voltage;
 	state->mod_d = state->vd * voltage_normalize;
 	state->mod_q = state->vq * voltage_normalize;
+	state->mod_q_filter += 0.2f * (state->mod_q - state->mod_q_filter);
+	state->mod_q_filter = clamp_absf(state->mod_q_filter, 1.0f);
+	float duty_now = copysignf(hypotf(state->mod_d, state->mod_q) *
+			TWO_BY_SQRT3 / config->overmod_factor, state->vq);
+	state->duty_abs_filtered += 0.01f *
+			(fabsf(duty_now) - state->duty_abs_filtered);
+	state->duty_abs_filtered = fminf(state->duty_abs_filtered, 1.0f);
 	inverse_park_transform(state->mod_d, state->mod_q, state->phase_sin,
 			state->phase_cos, &state->mod_alpha, &state->mod_beta);
 	state->current_abs = sqrtf(squaref(state->id) +

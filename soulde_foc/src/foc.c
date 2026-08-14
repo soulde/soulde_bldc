@@ -81,14 +81,13 @@ void foc_default_config(foc_config_t *config) {
 	config->motor_ld = 10.0e-6f;
 	config->motor_lq = 10.0e-6f;
 	config->motor_flux_linkage = 0.00245f;
-	config->mtpa_enabled = false;
-	config->mtpa_max_current = 20.0f;
+	config->mtpa_mode = MTPA_DISABLED;
 	config->field_weakening_enabled = false;
-	config->field_weakening_start_speed = 2000.0f;
-	config->field_weakening_voltage_fraction = 0.90f;
-	config->field_weakening_gain = 100.0f;
-	config->field_weakening_max_current = 20.0f;
-	config->field_weakening_ramp_down = 100.0f;
+	config->field_weakening_max_current = 0.0f;
+	config->field_weakening_duty_start = 0.8f;
+	config->field_weakening_ramp_time = 0.0f;
+	config->field_weakening_q_current_factor = 0.05f;
+	config->field_weakening_backoff = 2.0f;
 	config->max_current = 60.0f;
 	config->max_duty = 0.95f;
 	config->overmod_factor = 1.0f;
@@ -200,11 +199,11 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 	const float values[] = {
 		config->current_kp, config->current_ki, config->current_filter_const,
 		config->motor_ld, config->motor_lq, config->motor_flux_linkage,
-		config->mtpa_max_current, config->field_weakening_start_speed,
-		config->field_weakening_voltage_fraction,
-		config->field_weakening_gain,
 		config->field_weakening_max_current,
-		config->field_weakening_ramp_down,
+		config->field_weakening_duty_start,
+		config->field_weakening_ramp_time,
+		config->field_weakening_q_current_factor,
+		config->field_weakening_backoff,
 		config->max_current, config->max_duty, config->overmod_factor,
 		config->vd_max_fraction, config->min_bus_voltage,
 		config->max_bus_voltage, config->absolute_max_motor_current,
@@ -256,15 +255,15 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 			config->current_filter_const > 1.0f ||
 			config->motor_ld <= 0.0f || config->motor_lq <= 0.0f ||
 			config->motor_flux_linkage < 0.0f || config->max_current <= 0.0f ||
-			config->mtpa_max_current < 0.0f ||
-			config->mtpa_max_current > config->max_current ||
-			config->field_weakening_start_speed < 0.0f ||
-			config->field_weakening_voltage_fraction <= 0.0f ||
-			config->field_weakening_voltage_fraction > 1.0f ||
-			config->field_weakening_gain < 0.0f ||
+			config->mtpa_mode < MTPA_DISABLED ||
+			config->mtpa_mode > MTPA_IQ_MEASURED ||
 			config->field_weakening_max_current < 0.0f ||
 			config->field_weakening_max_current > config->max_current ||
-			config->field_weakening_ramp_down <= 0.0f ||
+			config->field_weakening_duty_start < 0.0f ||
+			config->field_weakening_duty_start >= 0.99f ||
+			config->field_weakening_ramp_time < 0.0f ||
+			config->field_weakening_q_current_factor < 0.0f ||
+			config->field_weakening_backoff < 0.0f ||
 			config->max_duty <= 0.0f || config->max_duty > 1.0f ||
 			config->overmod_factor <= 0.0f || config->vd_max_fraction <= 0.0f ||
 			config->vd_max_fraction > 1.0f ||

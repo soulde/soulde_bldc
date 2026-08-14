@@ -159,15 +159,11 @@ void current_sample_isr(foc_t *foc, float dt) {
 	foc->state.phase_sin = sinf(foc->state.phase);
 	foc->state.phase_cos = cosf(foc->state.phase);
 
-	if (foc->control_mode == CONTROL_MODE_BRAKE) {
-		foc->state.iq_set = -copysignf(fabsf(foc->state.iq_set),
-				foc->state.electrical_speed);
-	}
+	update_current_reference(foc, dt);
 	if (foc->config.angle_source == ANGLE_SOURCE_HFI &&
 			!foc->state.hfi_ready) {
 		foc->state.iq_set = 0.0f;
 	}
-	update_current_reference(foc, dt);
 	limit_current_targets(foc);
 	control_current(foc, dt);
 	apply_hfi_injection(foc);

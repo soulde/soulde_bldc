@@ -28,82 +28,129 @@ static float blend_phase(float sensor, float observer, float blend) {
 static void update_observer(foc_t *foc, float dt) {
 	foc_state_data_t *state = &foc->state;
 	const foc_config_t *config = &foc->config;
-	float inductance = 0.5f * (config->motor_ld + config->motor_lq);
+	float inductance = config->motor_ld;
+	float current_square = state->id * state->id + state->iq * state->iq;
+	if (current_square > 0.01f) {
+		inductance += (config->motor_lq - config->motor_ld) *
+				state->iq * state->iq / current_square;
+	}
 	float lambda = state->observer_lambda;
 	float l_ia = inductance * state->i_alpha;
 	float l_ib = inductance * state->i_beta;
-	float flux_alpha = state->observer_flux_alpha - l_ia;
-	float flux_beta = state->observer_flux_beta - l_ib;
-	float va = state->v_alpha - config->motor_resistance * state->i_alpha;
-	float vb = state->v_beta - config->motor_resistance * state->i_beta;
+	float r_ia = config->motor_resistance * state->i_alpha;
+	float r_ib = config->motor_resistance * state->i_beta;
+	float gamma_half = 0.5f * config->observer_gain;
 	float error;
 	switch (config->observer_type) {
+	case OBSERVER_ORTEGA_ORIGINAL:
+		error = lambda * lambda -
+				(state->observer_flux_alpha - l_ia) *
+				(state->observer_flux_alpha - l_ia) -
+				(state->observer_flux_beta - l_ib) *
+				(state->observer_flux_beta - l_ib);
+		error = fminf(error, 0.0f);
+		state->observer_flux_alpha += (state->v_alpha - r_ia + gamma_half *
+				(state->observer_flux_alpha - l_ia) * error) * dt;
+		state->observer_flux_beta += (state->v_beta - r_ib + gamma_half *
+				(state->observer_flux_beta - l_ib) * error) * dt;
+		break;
 	case OBSERVER_MXLEMMING:
 	case OBSERVER_MXLEMMING_LAMBDA_COMP:
-		state->observer_flux_alpha += va * dt - inductance *
+		/* MXLEMMING observer by David Molony, ported from VESC foc_math.c. */
+		state->observer_flux_alpha += (state->v_alpha - r_ia) * dt - inductance *
 				(state->i_alpha - state->observer_i_alpha_previous);
-		state->observer_flux_beta += vb * dt - inductance *
+		state->observer_flux_beta += (state->v_beta - r_ib) * dt - inductance *
 				(state->i_beta - state->observer_i_beta_previous);
-		flux_alpha = state->observer_flux_alpha;
-		flux_beta = state->observer_flux_beta;
+		if (config->observer_type == OBSERVER_MXLEMMING_LAMBDA_COMP) {
+			error = state->observer_lambda * state->observer_lambda -
+					state->observer_flux_alpha * state->observer_flux_alpha -
+					state->observer_flux_beta * state->observer_flux_beta;
+			state->observer_lambda += 0.1f * gamma_half *
+					state->observer_lambda * -error * dt;
+			state->observer_lambda = fmaxf(config->motor_flux_linkage * 0.3f,
+					fminf(state->observer_lambda,
+					config->motor_flux_linkage * 2.5f));
+			lambda = state->observer_lambda;
+		} else {
+			lambda = config->motor_flux_linkage;
+		}
+		state->observer_flux_alpha = fmaxf(-lambda,
+				fminf(state->observer_flux_alpha, lambda));
+		state->observer_flux_beta = fmaxf(-lambda,
+				fminf(state->observer_flux_beta, lambda));
+		l_ia = 0.0f;
+		l_ib = 0.0f;
+		break;
+	case OBSERVER_ORTEGA_LAMBDA_COMP:
+		error = state->observer_lambda * state->observer_lambda -
+				(state->observer_flux_alpha - l_ia) *
+				(state->observer_flux_alpha - l_ia) -
+				(state->observer_flux_beta - l_ib) *
+				(state->observer_flux_beta - l_ib);
+		state->observer_lambda += 0.2f * gamma_half *
+				state->observer_lambda * -error * dt;
+		state->observer_lambda = fmaxf(config->motor_flux_linkage * 0.3f,
+				fminf(state->observer_lambda,
+				config->motor_flux_linkage * 2.5f));
+		error = fminf(error, 0.0f);
+		state->observer_flux_alpha += (state->v_alpha - r_ia + gamma_half *
+				(state->observer_flux_alpha - l_ia) * error) * dt;
+		state->observer_flux_beta += (state->v_beta - r_ib + gamma_half *
+				(state->observer_flux_beta - l_ib) * error) * dt;
 		break;
 	case OBSERVER_MXV:
 	case OBSERVER_MXV_LAMBDA_COMP:
 	case OBSERVER_MXV_LAMBDA_COMP_LIN:
-		state->observer_flux_alpha += va * dt;
-		state->observer_flux_beta += vb * dt;
-		flux_alpha = state->observer_flux_alpha - l_ia;
-		flux_beta = state->observer_flux_beta - l_ib;
+		state->observer_flux_alpha += (state->v_alpha - r_ia) * dt;
+		state->observer_flux_beta += (state->v_beta - r_ib) * dt;
+		float magnitude = hypotf(state->observer_flux_alpha - l_ia,
+				state->observer_flux_beta - l_ib);
+		if (config->observer_type == OBSERVER_MXV_LAMBDA_COMP_LIN) {
+			float factor = 0.1f * gamma_half * dt *
+					state->observer_lambda * state->observer_lambda;
+			state->observer_lambda += factor *
+					(magnitude - state->observer_lambda);
+		} else if (config->observer_type == OBSERVER_MXV_LAMBDA_COMP) {
+			error = state->observer_lambda * state->observer_lambda -
+					magnitude * magnitude;
+			state->observer_lambda += 0.2f * gamma_half *
+					state->observer_lambda * -error * dt;
+		}
+		if (config->observer_type != OBSERVER_MXV) {
+			state->observer_lambda = fmaxf(config->motor_flux_linkage * 0.3f,
+					fminf(state->observer_lambda,
+					config->motor_flux_linkage * 2.5f));
+			lambda = state->observer_lambda;
+		} else {
+			lambda = config->motor_flux_linkage;
+		}
+		if (magnitude > lambda) {
+			state->observer_flux_alpha =
+					state->observer_flux_alpha / magnitude * lambda;
+			state->observer_flux_beta =
+					state->observer_flux_beta / magnitude * lambda;
+		}
 		break;
-	case OBSERVER_ORTEGA_ORIGINAL:
-	case OBSERVER_ORTEGA_LAMBDA_COMP:
 	default:
-		error = lambda * lambda - flux_alpha * flux_alpha - flux_beta * flux_beta;
-		if (error > 0.0f) {
-			error = 0.0f;
-		}
-		state->observer_flux_alpha += (va + 0.5f * config->observer_gain *
-				flux_alpha * error) * dt;
-		state->observer_flux_beta += (vb + 0.5f * config->observer_gain *
-				flux_beta * error) * dt;
-		flux_alpha = state->observer_flux_alpha - l_ia;
-		flux_beta = state->observer_flux_beta - l_ib;
 		break;
-	}
-	bool lambda_comp = config->observer_type == OBSERVER_ORTEGA_LAMBDA_COMP ||
-			config->observer_type == OBSERVER_MXLEMMING_LAMBDA_COMP ||
-			config->observer_type == OBSERVER_MXV_LAMBDA_COMP ||
-			config->observer_type == OBSERVER_MXV_LAMBDA_COMP_LIN;
-	if (lambda_comp) {
-		float magnitude = sqrtf(flux_alpha * flux_alpha + flux_beta * flux_beta);
-		float lambda_error = state->observer_lambda * state->observer_lambda -
-				magnitude * magnitude;
-		state->observer_lambda += 0.1f * config->observer_gain *
-				state->observer_lambda * -lambda_error * dt;
-		state->observer_lambda = fmaxf(config->motor_flux_linkage * 0.3f,
-				fminf(state->observer_lambda, config->motor_flux_linkage * 2.5f));
-	}
-	if (config->observer_type == OBSERVER_MXLEMMING ||
-			config->observer_type == OBSERVER_MXLEMMING_LAMBDA_COMP ||
-			config->observer_type == OBSERVER_MXV ||
-			config->observer_type == OBSERVER_MXV_LAMBDA_COMP ||
-			config->observer_type == OBSERVER_MXV_LAMBDA_COMP_LIN) {
-		float limit = lambda_comp ? state->observer_lambda :
-				config->motor_flux_linkage;
-		float magnitude = sqrtf(flux_alpha * flux_alpha + flux_beta * flux_beta);
-		if (magnitude > limit) {
-			float scale = limit / magnitude;
-			state->observer_flux_alpha *= scale;
-			state->observer_flux_beta *= scale;
-			flux_alpha *= scale;
-			flux_beta *= scale;
-		}
 	}
 	state->observer_i_alpha_previous = state->i_alpha;
 	state->observer_i_beta_previous = state->i_beta;
-	flux_alpha = state->observer_flux_alpha - inductance * state->i_alpha;
-	flux_beta = state->observer_flux_beta - inductance * state->i_beta;
-	state->observer_phase = normalize_phase(atan2f(flux_beta, flux_alpha));
+	if (!isfinite(state->observer_flux_alpha)) {
+		state->observer_flux_alpha = 0.0f;
+	}
+	if (!isfinite(state->observer_flux_beta)) {
+		state->observer_flux_beta = 0.0f;
+	}
+	float magnitude = hypotf(state->observer_flux_alpha,
+			state->observer_flux_beta);
+	if (magnitude < config->motor_flux_linkage * 0.5f) {
+		state->observer_flux_alpha *= 1.1f;
+		state->observer_flux_beta *= 1.1f;
+	}
+	state->observer_phase = normalize_phase(atan2f(
+			state->observer_flux_beta - l_ib,
+			state->observer_flux_alpha - l_ia));
 }
 
 static void run_pll(foc_t *foc, float phase, float dt) {

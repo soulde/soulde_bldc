@@ -34,14 +34,13 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->motor_lq = 10.0e-6f;
 	parameters->motor_flux_linkage = 0.00245f;
 	parameters->decoupling_mode = DECOUPLING_DISABLED;
-	parameters->mtpa_enabled = false;
-	parameters->mtpa_max_current = 20.0f;
+	parameters->mtpa_mode = MTPA_DISABLED;
 	parameters->field_weakening_enabled = false;
-	parameters->field_weakening_start_speed = 2000.0f;
-	parameters->field_weakening_voltage_fraction = 0.90f;
-	parameters->field_weakening_gain = 100.0f;
-	parameters->field_weakening_max_current = 20.0f;
-	parameters->field_weakening_ramp_down = 100.0f;
+	parameters->field_weakening_max_current = 0.0f;
+	parameters->field_weakening_duty_start = 0.8f;
+	parameters->field_weakening_ramp_time = 0.0f;
+	parameters->field_weakening_q_current_factor = 0.05f;
+	parameters->field_weakening_backoff = 2.0f;
 	parameters->max_current = 60.0f;
 	parameters->max_duty = 0.95f;
 	parameters->overmod_factor = 1.0f;
@@ -148,12 +147,11 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 		parameters->current_kp, parameters->current_ki,
 		parameters->current_filter_const, parameters->motor_ld,
 		parameters->motor_lq, parameters->motor_flux_linkage,
-		parameters->mtpa_max_current,
-		parameters->field_weakening_start_speed,
-		parameters->field_weakening_voltage_fraction,
-		parameters->field_weakening_gain,
 		parameters->field_weakening_max_current,
-		parameters->field_weakening_ramp_down,
+		parameters->field_weakening_duty_start,
+		parameters->field_weakening_ramp_time,
+		parameters->field_weakening_q_current_factor,
+		parameters->field_weakening_backoff,
 		parameters->max_current, parameters->max_duty,
 		parameters->overmod_factor, parameters->vd_max_fraction,
 		parameters->min_bus_voltage, parameters->max_bus_voltage,
@@ -221,15 +219,15 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->current_filter_const <= 1.0f &&
 			parameters->motor_ld > 0.0f && parameters->motor_lq > 0.0f &&
 			parameters->motor_flux_linkage >= 0.0f &&
-			parameters->mtpa_max_current >= 0.0f &&
-			parameters->mtpa_max_current <= parameters->max_current &&
-			parameters->field_weakening_start_speed >= 0.0f &&
-			parameters->field_weakening_voltage_fraction > 0.0f &&
-			parameters->field_weakening_voltage_fraction <= 1.0f &&
-			parameters->field_weakening_gain >= 0.0f &&
+			parameters->mtpa_mode >= MTPA_DISABLED &&
+			parameters->mtpa_mode <= MTPA_IQ_MEASURED &&
 			parameters->field_weakening_max_current >= 0.0f &&
 			parameters->field_weakening_max_current <= parameters->max_current &&
-			parameters->field_weakening_ramp_down > 0.0f &&
+			parameters->field_weakening_duty_start >= 0.0f &&
+			parameters->field_weakening_duty_start < 0.99f &&
+			parameters->field_weakening_ramp_time >= 0.0f &&
+			parameters->field_weakening_q_current_factor >= 0.0f &&
+			parameters->field_weakening_backoff >= 0.0f &&
 			parameters->max_current > 0.0f && parameters->max_duty > 0.0f &&
 			parameters->max_duty <= 1.0f &&
 			parameters->overmod_factor > 0.0f &&
@@ -368,18 +366,17 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.motor_lq = parameters->motor_lq;
 	updated.motor_flux_linkage = parameters->motor_flux_linkage;
 	updated.decoupling_mode = parameters->decoupling_mode;
-	updated.mtpa_enabled = parameters->mtpa_enabled;
-	updated.mtpa_max_current = parameters->mtpa_max_current;
+	updated.mtpa_mode = parameters->mtpa_mode;
 	updated.field_weakening_enabled = parameters->field_weakening_enabled;
-	updated.field_weakening_start_speed =
-			parameters->field_weakening_start_speed;
-	updated.field_weakening_voltage_fraction =
-			parameters->field_weakening_voltage_fraction;
-	updated.field_weakening_gain = parameters->field_weakening_gain;
 	updated.field_weakening_max_current =
 			parameters->field_weakening_max_current;
-	updated.field_weakening_ramp_down =
-			parameters->field_weakening_ramp_down;
+	updated.field_weakening_duty_start =
+			parameters->field_weakening_duty_start;
+	updated.field_weakening_ramp_time =
+			parameters->field_weakening_ramp_time;
+	updated.field_weakening_q_current_factor =
+			parameters->field_weakening_q_current_factor;
+	updated.field_weakening_backoff = parameters->field_weakening_backoff;
 	updated.max_current = parameters->max_current;
 	updated.max_duty = parameters->max_duty;
 	updated.overmod_factor = parameters->overmod_factor;

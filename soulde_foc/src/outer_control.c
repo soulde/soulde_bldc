@@ -45,6 +45,7 @@ void update_outer_control(foc_t *foc, float dt) {
 				error * config->speed_ki * dt, integral_limit);
 		state->iq_set = clamp_abs(error * config->speed_kp +
 				state->speed_integral, state->current_limit);
+		state->iq_command = state->iq_set;
 		break;
 	case CONTROL_MODE_POSITION:
 		state->position = read_position();
@@ -62,6 +63,7 @@ void update_outer_control(foc_t *foc, float dt) {
 		state->iq_set = clamp_abs(error * config->position_kp +
 				state->position_integral + config->position_kd * derivative,
 				state->current_limit);
+		state->iq_command = state->iq_set;
 		state->position_error_previous = error;
 		state->position_error_initialized = true;
 		break;

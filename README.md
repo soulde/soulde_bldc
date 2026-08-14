@@ -346,18 +346,16 @@ cmake --build build
 ### MTPA 和弱磁
 
 `MTPA` 根据 `motor_ld`、`motor_lq`、`motor_flux_linkage` 和当前 `Iq` 目标计算负
-`Id`。它只对 `Lq > Ld` 的内嵌式永磁电机生效；表贴式电机或无凸极参数会自动得到零
-`MTPA Id`。
+`Id`。无凸极参数 `Lq == Ld` 时自动得到零 `MTPA Id`。
 
-弱磁根据上一 PWM 周期 `Vd/Vq` 占可用电压的比例积分生成负 `Id`。超过
-`field_weakening_start_speed` 且电压利用率高于
-`field_weakening_voltage_fraction` 时增加弱磁电流，退出转速区间后按
-`field_weakening_ramp_down` 回零。最终 `Id` 是 MTPA 与弱磁两部分之和，再由总电流圆限幅为
-`Iq` 留出余量。
+弱磁与 `soulde_bldc` 一样，根据滤波后的占空比从
+`field_weakening_duty_start * max_duty` 到 `max_duty` 线性映射负 `Id`，并支持进入/退出斜坡、
+`Iq` 跟踪误差回退和 q 轴补偿。MTPA 支持使用目标 `Iq` 或实测滤波 `Iq`，加入负 `Id` 后保持
+原电流指令的矢量幅值。
 
-两项功能默认关闭。所有开关、最大电流、启用转速、目标电压利用率、积分增益和退出斜率都在
-`host_parameters_t` 中配置，并通过 `apply_host_parameters()` 在下次 `foc_init()` 生效。仅电流、
-制动、速度和位置模式使用这些参考；启动、检测、手刹和开环流程不受影响。
+两项功能默认关闭。MTPA 模式，以及弱磁最大电流、起始占空比、斜坡时间、q 轴补偿和回退系数
+都在 `host_parameters_t` 中配置，并通过 `apply_host_parameters()` 在下次 `foc_init()` 生效。
+启动、检测、手刹和开环流程不受影响。
 
 ## 当前范围
 
@@ -395,7 +393,8 @@ HFI 启动现已拆分为 `PRECHECK → SETTLE → SCAN → RESOLVE_POLARITY →
 - `PWM_PERIOD_TICKS = PWM_TIMER_CLOCK / PWM_FREQUENCY` 的中心对齐 timer 语义。
 - 按滤波相电流方向进行死区误差补偿，并由 PWM 调制量和母线电压重建
   `v_alpha/v_beta`。
-- Ortega 磁链 observer 和角度 PLL 的核心公式；
+- 七种磁链 observer 分支、凸极电感修正和角度 PLL 的核心公式；
+- MTPA 目标/实测 `Iq` 模式，以及占空比映射弱磁、斜坡、回退和 q 轴补偿；
 - encoder/Hall 低速角度与 observer 高速角度的平滑融合；
 - 仅 V0、低侧采样条件下跨 PWM 周期执行的 HFI 注入时序。
 

@@ -12,6 +12,12 @@ typedef enum {
 } decoupling_mode_t;
 
 typedef enum {
+	MTPA_DISABLED = 0,
+	MTPA_IQ_TARGET,
+	MTPA_IQ_MEASURED
+} mtpa_mode_t;
+
+typedef enum {
 	ANGLE_SOURCE_EXTERNAL = 0,
 	ANGLE_SOURCE_SENSORLESS,
 	ANGLE_SOURCE_ENCODER,
@@ -161,14 +167,13 @@ typedef struct {
 	float motor_lq;
 	float motor_flux_linkage;
 	decoupling_mode_t decoupling_mode;
-	bool mtpa_enabled;
-	float mtpa_max_current;
+	mtpa_mode_t mtpa_mode;
 	bool field_weakening_enabled;
-	float field_weakening_start_speed;
-	float field_weakening_voltage_fraction;
-	float field_weakening_gain;
 	float field_weakening_max_current;
-	float field_weakening_ramp_down;
+	float field_weakening_duty_start;
+	float field_weakening_ramp_time;
+	float field_weakening_q_current_factor;
+	float field_weakening_backoff;
 	float max_current;
 	float max_duty;
 	float overmod_factor;
@@ -272,6 +277,8 @@ typedef struct {
 	float phase;
 	float phase_sin;
 	float phase_cos;
+	float id_command;
+	float iq_command;
 	float id_set;
 	float iq_set;
 	float id;
@@ -287,6 +294,8 @@ typedef struct {
 	float vq;
 	float mod_d;
 	float mod_q;
+	float mod_q_filter;
+	float duty_abs_filtered;
 	float mod_alpha;
 	float mod_beta;
 	float bus_voltage;

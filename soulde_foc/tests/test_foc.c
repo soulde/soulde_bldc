@@ -264,35 +264,39 @@ int main(void) {
 	foc_default_config(&reference_foc.config);
 	reference_foc.manager.state = MOTOR_ENABLED;
 	reference_foc.control_mode = CONTROL_MODE_CURRENT;
-	reference_foc.state.iq_set = 30.0f;
+	reference_foc.state.iq_command = 30.0f;
 	reference_foc.state.bus_voltage = 48.0f;
 	reference_foc.config.motor_ld = 10.0e-6f;
 	reference_foc.config.motor_lq = 30.0e-6f;
-	reference_foc.config.mtpa_enabled = true;
+	reference_foc.config.mtpa_mode = MTPA_IQ_TARGET;
 	update_current_reference(&reference_foc, 0.001f);
 	float saliency = reference_foc.config.motor_lq -
 			reference_foc.config.motor_ld;
 	float expected_mtpa = (reference_foc.config.motor_flux_linkage -
 			sqrtf(reference_foc.config.motor_flux_linkage *
 			reference_foc.config.motor_flux_linkage + 8.0f * saliency *
-			saliency * reference_foc.state.iq_set *
-			reference_foc.state.iq_set)) / (4.0f * saliency);
+			saliency * 30.0f * 30.0f)) / (4.0f * saliency);
 	assert(near(reference_foc.state.mtpa_current, expected_mtpa));
 	assert(near(reference_foc.state.id_set, expected_mtpa));
+	assert(near(hypotf(reference_foc.state.id_set,
+			reference_foc.state.iq_set), 30.0f));
+	float mtpa_iq = reference_foc.state.iq_set;
+	update_current_reference(&reference_foc, 0.001f);
+	assert(near(reference_foc.state.mtpa_current, expected_mtpa));
+	assert(near(reference_foc.state.iq_set, mtpa_iq));
 
-	reference_foc.config.mtpa_enabled = false;
+	reference_foc.config.mtpa_mode = MTPA_DISABLED;
 	reference_foc.config.field_weakening_enabled = true;
-	reference_foc.config.field_weakening_start_speed = 1000.0f;
-	reference_foc.config.field_weakening_voltage_fraction = 0.9f;
-	reference_foc.config.field_weakening_gain = 100.0f;
-	reference_foc.state.electrical_speed = 2000.0f;
-	reference_foc.state.vd = 30.0f;
-	reference_foc.state.vq = 0.0f;
+	reference_foc.config.field_weakening_max_current = 20.0f;
+	reference_foc.config.field_weakening_duty_start = 0.8f;
+	reference_foc.config.field_weakening_ramp_time = 0.0f;
+	reference_foc.state.duty_abs_filtered = 0.9f;
+	reference_foc.state.mod_q_filter = 0.5f;
 	update_current_reference(&reference_foc, 0.01f);
-	assert(reference_foc.state.voltage_utilization > 1.0f);
+	assert(reference_foc.state.voltage_utilization > 0.9f);
 	assert(reference_foc.state.field_weakening_current > 0.0f);
 	assert(reference_foc.state.id_set < 0.0f);
-	reference_foc.state.electrical_speed = 0.0f;
+	reference_foc.state.duty_abs_filtered = 0.0f;
 	update_current_reference(&reference_foc, 0.01f);
 	assert(near(reference_foc.state.field_weakening_current, 0.0f));
 	assert(near(reference_foc.state.id_set, 0.0f));

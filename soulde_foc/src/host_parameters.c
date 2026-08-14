@@ -84,6 +84,13 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->sensorless_start_timeout = 2.0f;
 	parameters->hfi_max_electrical_speed = 300.0f;
 	parameters->hfi_start_cycles = 4U;
+	parameters->hfi_min_saliency = 0.1e-6f;
+	parameters->hfi_settle_time = 0.02f;
+	parameters->hfi_settle_current = 0.5f;
+	parameters->hfi_settle_timeout = 0.5f;
+	parameters->hfi_response_min = 1.0e-6f;
+	parameters->hfi_validate_time = 0.02f;
+	parameters->hfi_start_timeout = 1.0f;
 }
 
 bool host_parameters_validate(const host_parameters_t *parameters) {
@@ -121,7 +128,11 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 		parameters->observer_phase_error_max,
 		parameters->observer_blend_time,
 		parameters->sensorless_start_timeout,
-		parameters->hfi_max_electrical_speed
+		parameters->hfi_max_electrical_speed,
+		parameters->hfi_min_saliency, parameters->hfi_settle_time,
+		parameters->hfi_settle_current, parameters->hfi_settle_timeout,
+		parameters->hfi_response_min, parameters->hfi_validate_time,
+		parameters->hfi_start_timeout
 	};
 
 	return all_finite(values, sizeof(values) / sizeof(values[0])) &&
@@ -148,7 +159,8 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			(parameters->angle_source == ANGLE_SOURCE_EXTERNAL ||
 			parameters->motor_flux_linkage > 0.0f) &&
 			(parameters->angle_source != ANGLE_SOURCE_HFI ||
-			fabsf(parameters->motor_ld - parameters->motor_lq) >= 1.0e-9f) &&
+			fabsf(parameters->motor_ld - parameters->motor_lq) >=
+			parameters->hfi_min_saliency) &&
 			parameters->motor_resistance > 0.0f &&
 			parameters->observer_gain > 0.0f &&
 			parameters->observer_type >= OBSERVER_ORTEGA_ORIGINAL &&
@@ -176,7 +188,6 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->sensorless_align_current <= parameters->max_current &&
 			parameters->sensorless_align_time > 0.0f &&
 			parameters->sensorless_start_current > 0.0f &&
-			parameters->sensorless_start_current <= parameters->max_current &&
 			parameters->sensorless_start_speed > 0.0f &&
 			parameters->sensorless_ramp_time > 0.0f &&
 			parameters->observer_validate_time > 0.0f &&
@@ -190,7 +201,15 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->sensorless_ramp_time +
 			parameters->observer_validate_time &&
 			parameters->hfi_max_electrical_speed > 0.0f &&
-			parameters->hfi_start_cycles > 0U;
+			parameters->hfi_start_cycles > 0U &&
+			parameters->hfi_min_saliency > 0.0f &&
+			parameters->hfi_settle_time >= 0.0f &&
+			parameters->hfi_settle_current >= 0.0f &&
+			parameters->hfi_settle_timeout > parameters->hfi_settle_time &&
+			parameters->hfi_response_min > 0.0f &&
+			parameters->hfi_validate_time > 0.0f &&
+			parameters->hfi_start_timeout > parameters->hfi_settle_timeout +
+			parameters->hfi_validate_time;
 }
 
 bool apply_host_parameters(foc_config_t *config,
@@ -258,6 +277,13 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.sensorless_start_timeout = parameters->sensorless_start_timeout;
 	updated.hfi_max_electrical_speed = parameters->hfi_max_electrical_speed;
 	updated.hfi_start_cycles = parameters->hfi_start_cycles;
+	updated.hfi_min_saliency = parameters->hfi_min_saliency;
+	updated.hfi_settle_time = parameters->hfi_settle_time;
+	updated.hfi_settle_current = parameters->hfi_settle_current;
+	updated.hfi_settle_timeout = parameters->hfi_settle_timeout;
+	updated.hfi_response_min = parameters->hfi_response_min;
+	updated.hfi_validate_time = parameters->hfi_validate_time;
+	updated.hfi_start_timeout = parameters->hfi_start_timeout;
 	*config = updated;
 	return true;
 }

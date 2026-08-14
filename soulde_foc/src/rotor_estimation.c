@@ -268,7 +268,15 @@ bool update_rotor_estimation(foc_t *foc, float dt) {
 }
 
 void apply_hfi_injection(foc_t *foc) {
+	bool startup_injection = foc != NULL &&
+			foc->manager.state == MOTOR_STARTING &&
+			(foc->manager.hfi_start_state == HFI_START_SCAN ||
+			foc->manager.hfi_start_state == HFI_START_VALIDATE);
+	bool tracking_injection = foc != NULL &&
+			foc->manager.state == MOTOR_ENABLED &&
+			foc->manager.hfi_start_state == HFI_START_TRACK;
 	if (foc == NULL || foc->config.angle_source != ANGLE_SOURCE_HFI ||
+			(!startup_injection && !tracking_injection) ||
 			foc->control_mode == CONTROL_MODE_HANDBRAKE ||
 			foc->control_mode == CONTROL_MODE_OPENLOOP ||
 			foc->control_mode == CONTROL_MODE_OPENLOOP_PHASE ||

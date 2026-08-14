@@ -66,6 +66,13 @@ typedef struct {
 	float sensorless_start_timeout;
 	float hfi_max_electrical_speed;
 	uint16_t hfi_start_cycles;
+	float hfi_min_saliency;
+	float hfi_settle_time;
+	float hfi_settle_current;
+	float hfi_settle_timeout;
+	float hfi_response_min;
+	float hfi_validate_time;
+	float hfi_start_timeout;
 } host_parameters_t;
 
 void host_parameters_default(host_parameters_t *parameters);

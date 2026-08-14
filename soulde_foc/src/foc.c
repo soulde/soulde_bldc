@@ -131,6 +131,13 @@ void foc_default_config(foc_config_t *config) {
 	config->sensorless_start_timeout = 2.0f;
 	config->hfi_max_electrical_speed = 300.0f;
 	config->hfi_start_cycles = 4U;
+	config->hfi_min_saliency = 0.1e-6f;
+	config->hfi_settle_time = 0.02f;
+	config->hfi_settle_current = 0.5f;
+	config->hfi_settle_timeout = 0.5f;
+	config->hfi_response_min = 1.0e-6f;
+	config->hfi_validate_time = 0.02f;
+	config->hfi_start_timeout = 1.0f;
 }
 
 bool foc_init(foc_t *foc, const foc_config_t *config) {
@@ -167,7 +174,10 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 		config->sensorless_ramp_time, config->observer_validate_time,
 		config->observer_flux_min_ratio, config->observer_phase_error_max,
 		config->observer_blend_time, config->sensorless_start_timeout,
-		config->hfi_max_electrical_speed
+		config->hfi_max_electrical_speed, config->hfi_min_saliency,
+		config->hfi_settle_time, config->hfi_settle_current,
+		config->hfi_settle_timeout, config->hfi_response_min,
+		config->hfi_validate_time, config->hfi_start_timeout
 	};
 	if (!all_finite(values, sizeof(values) / sizeof(values[0])) ||
 			config->decoupling_mode < DECOUPLING_DISABLED ||
@@ -192,7 +202,8 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 			(config->angle_source != ANGLE_SOURCE_EXTERNAL &&
 			config->motor_flux_linkage <= 0.0f) ||
 			(config->angle_source == ANGLE_SOURCE_HFI &&
-			fabsf(config->motor_ld - config->motor_lq) < 1.0e-9f) ||
+			fabsf(config->motor_ld - config->motor_lq) <
+			config->hfi_min_saliency) ||
 			config->motor_resistance <= 0.0f ||
 			config->observer_gain <= 0.0f || config->observer_pll_kp < 0.0f ||
 			config->observer_type < OBSERVER_ORTEGA_ORIGINAL ||
@@ -230,7 +241,14 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 			config->sensorless_start_timeout <= config->sensorless_align_time +
 			config->sensorless_ramp_time + config->observer_validate_time ||
 			config->hfi_max_electrical_speed <= 0.0f ||
-			config->hfi_start_cycles == 0U) {
+			config->hfi_start_cycles == 0U || config->hfi_min_saliency <= 0.0f ||
+			config->hfi_settle_time < 0.0f ||
+			config->hfi_settle_current < 0.0f ||
+			config->hfi_settle_timeout <= config->hfi_settle_time ||
+			config->hfi_response_min <= 0.0f ||
+			config->hfi_validate_time <= 0.0f ||
+			config->hfi_start_timeout <= config->hfi_settle_timeout +
+			config->hfi_validate_time) {
 		return false;
 	}
 

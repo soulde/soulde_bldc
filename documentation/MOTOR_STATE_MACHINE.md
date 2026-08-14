@@ -269,6 +269,10 @@ HFI 响应失效时禁止切回。
 - HFI 自身超时/无响应：按失败策略进入故障或普通 sensorless 启动；
 - 任何退出路径都清空半对正负样本，防止下次启动把旧样本配成新的 `ΔI`。
 
+当前已经接入 `PRECHECK、SETTLE、SCAN、RESOLVE_POLARITY、VALIDATE、TRACK`。正负注入、
+谐波计算以及极性结果由快速 ISR 产生；慢状态机负责调制余量检查、稳定计时、响应二次谐波
+连续验证、超时和恢复用户转矩。运行期 HFI/observer 双向迟滞 blend 尚待实现。
+
 ## ENABLED 内部控制模式
 
 运行状态和控制模式相互独立：
@@ -417,7 +421,8 @@ typedef struct {
 
 ## 实现顺序
 
-当前完成第 1、2、4 步和第 3 步中的 encoder/Hall 启动有效性检查；后续条目仍按顺序推进。
+当前完成第 1、2、4 步、第 3 步中的 encoder/Hall 启动有效性检查，以及第 5 步的 HFI 启动、
+扫描、极性结果消费、验证和 TRACK；HFI/observer 运行期双向切换仍待实现。
 
 1. 引入顶层状态、事件和 `motor_process()`，保持现有控制功能不变；
 2. 实现 DISABLED、ENABLED、STOPPING、BOOT、FAULT_LATCHED；

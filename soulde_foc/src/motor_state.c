@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <string.h>
 
 #define PI 3.14159265359f
 #define TWO_PI 6.28318530718f
@@ -36,6 +37,8 @@ static void enter_state(foc_t *foc, motor_state_t state) {
 static void begin_start(foc_t *foc) {
 	foc->manager.start_state = foc->config.angle_source ==
 			ANGLE_SOURCE_SENSORLESS ? START_ALIGN : START_SENSOR_CHECK;
+	foc->manager.hfi_start_state = foc->config.angle_source == ANGLE_SOURCE_HFI ?
+			HFI_START_PRECHECK : HFI_START_OFF;
 	foc->manager.sensor_valid_samples = 0U;
 	foc->manager.start_id_target = foc->state.id_set;
 	foc->manager.start_iq_target = foc->state.iq_set;
@@ -44,6 +47,8 @@ static void begin_start(foc_t *foc) {
 	foc->manager.start_state_time = 0.0f;
 	foc->manager.observer_valid_time = 0.0f;
 	foc->manager.observer_blend = 0.0f;
+	foc->manager.hfi_state_time = 0.0f;
+	foc->manager.hfi_valid_time = 0.0f;
 	foc->manager.start_direction = foc->state.iq_set < 0.0f ? -1.0f : 1.0f;
 	if (foc->control_mode == CONTROL_MODE_SPEED && foc->state.speed_set < 0.0f) {
 		foc->manager.start_direction = -1.0f;
@@ -52,6 +57,11 @@ static void begin_start(foc_t *foc) {
 			foc->config.sensorless_align_current : 0.0f;
 	foc->state.iq_set = 0.0f;
 	enter_state(foc, MOTOR_STARTING);
+}
+
+static void enter_hfi_state(foc_t *foc, hfi_start_state_t state) {
+	foc->manager.hfi_start_state = state;
+	foc->manager.hfi_state_time = 0.0f;
 }
 
 static void enter_start_state(foc_t *foc, start_state_t state) {
@@ -175,6 +185,111 @@ static void process_sensorless_start(foc_t *foc, float dt) {
 	}
 }
 
+static float hfi_second_harmonic(const foc_t *foc) {
+	float real = 0.0f;
+	float imaginary = 0.0f;
+	for (uint32_t index = 0U; index < foc->config.hfi_samples; ++index) {
+		float angle = 2.0f * TWO_PI * (float)index /
+				(float)foc->config.hfi_samples;
+		real += foc->state.hfi_response[index] * cosf(angle);
+		imaginary += foc->state.hfi_response[index] * sinf(angle);
+	}
+	return sqrtf(real * real + imaginary * imaginary) /
+			(float)foc->config.hfi_samples;
+}
+
+static void reset_hfi_scan(foc_t *foc) {
+	memset(foc->state.hfi_response, 0, sizeof(foc->state.hfi_response));
+	foc->state.hfi_index = 0U;
+	foc->state.hfi_cycles = 0U;
+	foc->state.hfi_ready = false;
+	foc->state.hfi_last_injection_valid = false;
+	foc->state.hfi_last_injection_negative = false;
+	foc->state.hfi_previous_current = 0.0f;
+	foc->state.hfi_last_q_sign = 0.0f;
+}
+
+static void process_hfi_start(foc_t *foc, float dt) {
+	motor_manager_t *manager = &foc->manager;
+	const foc_config_t *config = &foc->config;
+	manager->hfi_state_time += dt;
+	if (manager->state_time >= config->hfi_start_timeout) {
+		manager->hfi_start_state = HFI_START_FAILED;
+		trigger_fault(foc, FAULT_HFI_NO_RESPONSE);
+		return;
+	}
+
+	switch (manager->hfi_start_state) {
+	case HFI_START_PRECHECK: {
+		float bus_voltage = read_bus_voltage();
+		float injection_modulation = isfinite(bus_voltage) && bus_voltage > 0.0f ?
+				1.5f * config->hfi_voltage / bus_voltage : 2.0f;
+		float maximum_modulation = 0.86602540378f * config->max_duty;
+		if (!isfinite(bus_voltage) || bus_voltage < config->min_bus_voltage ||
+				bus_voltage > config->max_bus_voltage ||
+				fabsf(config->motor_ld - config->motor_lq) <
+				config->hfi_min_saliency ||
+				injection_modulation >= maximum_modulation) {
+			manager->hfi_start_state = HFI_START_FAILED;
+			trigger_fault(foc, FAULT_HFI_PRECHECK);
+			break;
+		}
+		foc->state.bus_voltage = bus_voltage;
+		foc->state.id_set = 0.0f;
+		foc->state.iq_set = 0.0f;
+		manager->hfi_valid_time = 0.0f;
+		reset_hfi_scan(foc);
+		enter_hfi_state(foc, HFI_START_SETTLE);
+		break;
+	}
+	case HFI_START_SETTLE:
+		if (foc->state.current_abs <= config->hfi_settle_current) {
+			manager->hfi_valid_time += dt;
+		} else {
+			manager->hfi_valid_time = 0.0f;
+		}
+		if (manager->hfi_valid_time >= config->hfi_settle_time) {
+			reset_hfi_scan(foc);
+			enter_hfi_state(foc, HFI_START_SCAN);
+		} else if (manager->hfi_state_time >= config->hfi_settle_timeout) {
+			manager->hfi_start_state = HFI_START_FAILED;
+			trigger_fault(foc, FAULT_HFI_SETTLE_TIMEOUT);
+		}
+		break;
+	case HFI_START_SCAN:
+		if (foc->state.hfi_ready) {
+			enter_hfi_state(foc, HFI_START_RESOLVE_POLARITY);
+		}
+		break;
+	case HFI_START_RESOLVE_POLARITY:
+		if (!foc->state.hfi_ready || !isfinite(foc->state.hfi_angle) ||
+				hfi_second_harmonic(foc) < config->hfi_response_min) {
+			manager->hfi_start_state = HFI_START_FAILED;
+			trigger_fault(foc, FAULT_HFI_NO_RESPONSE);
+			break;
+		}
+		manager->hfi_valid_time = 0.0f;
+		enter_hfi_state(foc, HFI_START_VALIDATE);
+		break;
+	case HFI_START_VALIDATE:
+		if (foc->state.hfi_ready &&
+				hfi_second_harmonic(foc) >= config->hfi_response_min) {
+			manager->hfi_valid_time += dt;
+		} else {
+			manager->hfi_valid_time = 0.0f;
+		}
+		if (manager->hfi_valid_time >= config->hfi_validate_time) {
+			manager->hfi_start_state = HFI_START_TRACK;
+			finish_start(foc);
+		}
+		break;
+	default:
+		manager->hfi_start_state = HFI_START_FAILED;
+		trigger_fault(foc, FAULT_HFI_NO_RESPONSE);
+		break;
+	}
+}
+
 bool enable_motor(foc_t *foc) {
 	if (foc == NULL || !foc->initialized || foc->fault != FAULT_NONE ||
 			(foc->manager.state != MOTOR_DISABLED &&
@@ -249,8 +364,9 @@ void motor_process(foc_t *foc, float dt) {
 			process_sensor_start(foc);
 		} else if (foc->config.angle_source == ANGLE_SOURCE_SENSORLESS) {
 			process_sensorless_start(foc, dt);
+		} else if (foc->config.angle_source == ANGLE_SOURCE_HFI) {
+			process_hfi_start(foc, dt);
 		} else {
-			// HFI receives its detailed startup substates next.
 			finish_start(foc);
 		}
 		break;

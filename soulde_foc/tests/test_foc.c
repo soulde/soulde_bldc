@@ -219,6 +219,8 @@ int main(void) {
 	assert(isfinite(estimator_foc.state.observer_phase));
 
 	estimator_foc.config.angle_source = ANGLE_SOURCE_HFI;
+	estimator_foc.manager.state = MOTOR_ENABLED;
+	estimator_foc.manager.hfi_start_state = HFI_START_TRACK;
 	estimator_foc.state.bus_voltage = 48.0f;
 	estimator_foc.state.mod_alpha = 0.0f;
 	estimator_foc.state.mod_beta = 0.0f;
@@ -475,6 +477,51 @@ int main(void) {
 		motor_process(&failed_sensorless_foc, 0.001f);
 	}
 	assert(get_fault(&failed_sensorless_foc) == FAULT_SENSORLESS_START);
+
+	foc_config_t hfi_config = config;
+	hfi_config.angle_source = ANGLE_SOURCE_HFI;
+	hfi_config.motor_ld = 10.0e-6f;
+	hfi_config.motor_lq = 20.0e-6f;
+	hfi_config.hfi_settle_time = 0.002f;
+	hfi_config.hfi_settle_timeout = 0.01f;
+	hfi_config.hfi_validate_time = 0.002f;
+	hfi_config.hfi_start_timeout = 0.05f;
+	hfi_config.hfi_response_min = 0.1f;
+	foc_t hfi_foc;
+	test_bus_voltage = 48.0f;
+	assert(foc_init(&hfi_foc, &hfi_config));
+	set_current(&hfi_foc, 8.0f);
+	motor_process(&hfi_foc, 0.001f);
+	assert(hfi_foc.manager.hfi_start_state == HFI_START_PRECHECK);
+	motor_process(&hfi_foc, 0.001f);
+	assert(hfi_foc.manager.hfi_start_state == HFI_START_SETTLE);
+	motor_process(&hfi_foc, 0.001f);
+	motor_process(&hfi_foc, 0.001f);
+	assert(hfi_foc.manager.hfi_start_state == HFI_START_SCAN);
+	for (uint32_t i = 0U; i < hfi_config.hfi_samples; i++) {
+		float angle = 2.0f * 3.14159265359f * (float)i /
+				(float)hfi_config.hfi_samples;
+		hfi_foc.state.hfi_response[i] = cosf(2.0f * angle);
+	}
+	hfi_foc.state.hfi_ready = true;
+	motor_process(&hfi_foc, 0.001f);
+	assert(hfi_foc.manager.hfi_start_state == HFI_START_RESOLVE_POLARITY);
+	motor_process(&hfi_foc, 0.001f);
+	assert(hfi_foc.manager.hfi_start_state == HFI_START_VALIDATE);
+	motor_process(&hfi_foc, 0.001f);
+	motor_process(&hfi_foc, 0.001f);
+	assert(hfi_foc.manager.hfi_start_state == HFI_START_TRACK);
+	assert(get_motor_state(&hfi_foc) == MOTOR_ENABLED);
+	assert(near(hfi_foc.state.iq_set, 8.0f));
+
+	foc_t failed_hfi_foc;
+	assert(foc_init(&failed_hfi_foc, &hfi_config));
+	test_bus_voltage = 0.0f;
+	set_current(&failed_hfi_foc, 4.0f);
+	motor_process(&failed_hfi_foc, 0.001f);
+	motor_process(&failed_hfi_foc, 0.001f);
+	assert(get_fault(&failed_hfi_foc) == FAULT_HFI_PRECHECK);
+	test_bus_voltage = 48.0f;
 
 	foc_t failed_foc;
 	test_calibration_allowed = false;

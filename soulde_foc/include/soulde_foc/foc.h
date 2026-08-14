@@ -21,6 +21,7 @@ void foc_reset(foc_t *foc);
 #include "rotor_estimation.h"
 #include "host_parameters.h"
 #include "modulation.h"
+#include "motor_state.h"
 #include "protection.h"
 #include "transforms.h"
 #include "voltage_reconstruction.h"

@@ -13,6 +13,7 @@ void trigger_fault(foc_t *foc, fault_code_t fault) {
 		foc->fault = fault;
 	}
 	foc->run_state = RUN_STATE_OFF;
+	foc->manager.state = MOTOR_FAULT_LATCHED;
 	foc->control_mode = CONTROL_MODE_NONE;
 	foc->state.id_set = 0.0f;
 	foc->state.iq_set = 0.0f;
@@ -68,5 +69,6 @@ bool clear_fault(foc_t *foc) {
 	}
 	foc->state.bus_voltage = voltage;
 	foc->fault = FAULT_NONE;
+	foc->manager.state = MOTOR_DISABLED;
 	return true;
 }

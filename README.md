@@ -122,6 +122,8 @@ bool read_hall_state(uint8_t *state);
 void write_pwm_duty(const uint32_t duty[3], uint32_t period);
 void set_pwm_enabled(bool enable);
 void notify_fault(fault_code_t fault);
+bool write_boot_magic(uint32_t magic);
+void system_reset(void);
 ```
 
 `read_position()` 始终返回机械角度，单位 rad。编码器模式由库内部完成电角度换算：
@@ -277,7 +279,18 @@ set_openloop_phase(&motor_foc, current_a, electrical_phase_rad);
 
 速度 PI 和位置 PID 参数全部位于 `host_parameters_t`。默认值只是可编译、可测试的起点，必须
 根据电机、负载、传感器周期和电流环带宽重新整定。`release_motor()` 会退出外环并把电流目标
-置零，`stop_motor()` 会立即关闭 PWM。
+置零但保持功率级运行；`stop_motor()` 发出停止请求，由周期调用的 `motor_process()` 将目标
+电流斜坡降零，确认实际电流低于阈值并等待 `current_off_delay` 后关闭 PWM。
+
+应用层建议以 1 kHz 固定周期运行状态机：
+
+```c
+motor_process(&motor_foc, 0.001f);
+```
+
+当前已接入 `UNINITIALIZED`、`CALIBRATING_OFFSETS`、`DISABLED`、`STARTING`、`ENABLED`、
+`STOPPING`、`BOOT` 和 `FAULT_LATCHED` 顶层路径。BOOT 只允许从 `DISABLED` 请求；平台必须
+实现 `write_boot_magic()` 和正常不返回的 `system_reset()`。
 
 ## 构建
 
@@ -339,10 +352,11 @@ HFI 支持 8/16/32 方向响应扫描、一/二次谐波角度估算、六矢量
 - 停止状态下的 offset 慢跟踪；
 - MTPA 和弱磁；
 - 电机参数、Hall table 和编码器参数的在线自动检测；
-- timer thread 中的最小电流释放和 current-off delay；
+- sensorless、encoder、Hall 和 HFI 的细分启动/验证/切换子状态；
 - 相线断线、MOS 异常等更完整的诊断功能。
 
-当前不包含在线参数检测、绘图诊断和自动启动状态机。HFI V2/V4 因为与“低侧分流、仅 V0”
-的硬件边界冲突而明确不实现；不能把当前库视为包含所有硬件采样方式的完整 VESC 功能集。
+当前不包含在线参数检测、绘图诊断和细分启动子状态机；顶层运行、软停止、故障锁存和 BOOT
+状态机已经实现。HFI V2/V4 因为与“低侧分流、仅 V0”的硬件边界冲突而明确不实现；不能把
+当前库视为包含所有硬件采样方式的完整 VESC 功能集。
 
 本项目的裁剪来源为 GPL-3.0 的 VESC firmware，因此本仓库同样采用 GPL-3.0-or-later。

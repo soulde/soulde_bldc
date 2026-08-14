@@ -114,6 +114,9 @@ void foc_default_config(foc_config_t *config) {
 	config->hfi_gain = 0.1f;
 	config->hfi_max_error = 0.5f;
 	config->hfi_current_hysteresis = 0.1f;
+	config->stop_current_ramp = 500.0f;
+	config->stop_current_threshold = 0.5f;
+	config->current_off_delay = 0.1f;
 	config->hfi_max_electrical_speed = 300.0f;
 	config->hfi_start_cycles = 4U;
 }
@@ -125,6 +128,8 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 
 	set_pwm_enabled(false);
 	foc->initialized = false;
+	foc->run_state = RUN_STATE_OFF;
+	foc->manager.state = MOTOR_UNINITIALIZED;
 	if (config == NULL) {
 		return false;
 	}
@@ -142,6 +147,8 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 		config->encoder_electrical_offset, config->hfi_voltage,
 		config->hfi_gain, config->hfi_max_error,
 		config->hfi_current_hysteresis,
+		config->stop_current_ramp, config->stop_current_threshold,
+		config->current_off_delay,
 		config->hfi_max_electrical_speed
 	};
 	if (!all_finite(values, sizeof(values) / sizeof(values[0])) ||
@@ -184,6 +191,9 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 			config->hfi_samples != 32U) || config->hfi_gain <= 0.0f ||
 			config->hfi_max_error <= 0.0f ||
 			config->hfi_current_hysteresis < 0.0f ||
+			config->stop_current_ramp <= 0.0f ||
+			config->stop_current_threshold < 0.0f ||
+			config->current_off_delay < 0.0f ||
 			config->hfi_max_electrical_speed <= 0.0f ||
 			config->hfi_start_cycles == 0U) {
 		return false;
@@ -195,14 +205,17 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 	foc->state.current_limit = config->max_current;
 	foc->state.observer_flux_alpha = config->motor_flux_linkage;
 	foc->state.observer_lambda = config->motor_flux_linkage;
+	foc->manager.state = MOTOR_CALIBRATING_OFFSETS;
 	write_pwm_duty(foc->state.duty, PWM_PERIOD_TICKS);
 	if (!calibrate_current_offsets(foc)) {
 		set_pwm_enabled(false);
+		foc->manager.state = MOTOR_UNINITIALIZED;
 		return false;
 	}
 	foc->state.current_pair = CURRENT_PAIR_AB;
 	configure_current_sample_pair(CURRENT_PAIR_AB);
 	foc->initialized = true;
+	foc->manager.state = MOTOR_DISABLED;
 	return true;
 }
 
@@ -220,6 +233,8 @@ void foc_reset(foc_t *foc) {
 	foc->state.current_offsets = current_offsets;
 	foc->initialized = initialized;
 	foc->fault = fault;
+	foc->manager.state = fault == FAULT_NONE ? MOTOR_DISABLED :
+			MOTOR_FAULT_LATCHED;
 	foc->state.bus_voltage = config.min_bus_voltage;
 	foc->state.current_limit = config.max_current;
 	foc->state.observer_flux_alpha = config.motor_flux_linkage;

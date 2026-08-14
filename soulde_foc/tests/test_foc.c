@@ -23,6 +23,9 @@ static bool test_calibration_result;
 static fault_code_t test_notified_fault;
 static bool test_hall_valid;
 static uint8_t test_hall_state;
+static uint32_t test_boot_magic;
+static bool test_boot_write_result;
+static bool test_reset_called;
 
 bool read_current_samples_raw(float raw[2]) {
 	if (test_calibrating) {
@@ -99,8 +102,31 @@ void notify_fault(fault_code_t fault) {
 	test_notified_fault = fault;
 }
 
+bool write_boot_magic(uint32_t magic) {
+	test_boot_magic = magic;
+	return test_boot_write_result;
+}
+
+void system_reset(void) {
+	test_reset_called = true;
+}
+
 static bool near(float a, float b) {
 	return fabsf(a - b) < 1.0e-4f;
+}
+
+static void process_start(foc_t *foc) {
+	motor_process(foc, 0.001f);
+	motor_process(foc, 0.001f);
+}
+
+static void process_stop(foc_t *foc) {
+	// The host test has no PWM-triggered ADC loop while the slow task runs.
+	// Model the measured current decay that the real ISR would publish.
+	foc->state.current_abs = 0.0f;
+	for (uint32_t i = 0U; i < 200U; i++) {
+		motor_process(foc, 0.001f);
+	}
 }
 
 int main(void) {
@@ -219,6 +245,7 @@ int main(void) {
 	foc_t foc;
 	assert(foc_init(&foc, &config));
 	assert(foc.initialized);
+	assert(get_motor_state(&foc) == MOTOR_DISABLED);
 	assert(test_calibration_result);
 	assert(near(foc.state.current_offsets.adc1_a, 1000.0f));
 	assert(near(foc.state.current_offsets.adc2_b, 1020.0f));
@@ -233,6 +260,8 @@ int main(void) {
 	assert(near(foc.state.iq_set, 20.0f));
 	set_runtime_current_limit(&foc, configured_current_limit);
 	set_current(&foc, 10.0f);
+	process_start(&foc);
+	assert(get_motor_state(&foc) == MOTOR_ENABLED);
 
 	test_raw[0] = 1010.0f;
 	test_raw[1] = 1015.0f;
@@ -256,11 +285,17 @@ int main(void) {
 	assert(test_duty[2] <= PWM_PERIOD_TICKS);
 
 	stop_motor(&foc);
+	assert(get_motor_state(&foc) == MOTOR_ENABLED);
+	motor_process(&foc, 0.001f);
+	assert(get_motor_state(&foc) == MOTOR_STOPPING);
+	process_stop(&foc);
+	assert(get_motor_state(&foc) == MOTOR_DISABLED);
 	assert(!test_pwm_enabled);
 	assert(foc.initialized);
 	assert(near(foc.state.current_offsets.adc1_a, 1000.0f));
 
 	set_speed(&foc, 200.0f);
+	process_start(&foc);
 	foc.state.current_pair = CURRENT_PAIR_AB;
 	test_speed = 100.0f;
 	current_sample_isr(&foc, 0.00005f);
@@ -295,10 +330,12 @@ int main(void) {
 	assert(near(foc.state.phase, 1.3f));
 
 	stop_motor(&foc);
+	process_stop(&foc);
 	assert(clear_fault(&foc));
 	foc.state.current_pair = CURRENT_PAIR_AB;
 	configure_current_sample_pair(CURRENT_PAIR_AB);
 	set_current(&foc, 10.0f);
+	process_start(&foc);
 	test_bus_voltage = 100.0f;
 	current_sample_isr(&foc, 0.00005f);
 	assert(get_fault(&foc) == FAULT_OVER_VOLTAGE);
@@ -315,6 +352,7 @@ int main(void) {
 	foc.state.current_pair = CURRENT_PAIR_AB;
 	configure_current_sample_pair(CURRENT_PAIR_AB);
 	set_current(&foc, 10.0f);
+	process_start(&foc);
 	test_bus_voltage = 0.0f;
 	current_sample_isr(&foc, 0.00005f);
 	assert(get_fault(&foc) == FAULT_UNDER_VOLTAGE);
@@ -326,11 +364,25 @@ int main(void) {
 	foc.state.current_pair = CURRENT_PAIR_AB;
 	configure_current_sample_pair(CURRENT_PAIR_AB);
 	set_current(&foc, 10.0f);
+	process_start(&foc);
 	test_raw[0] = 1010.0f;
 	test_raw[1] = 1015.0f;
 	current_sample_isr(&foc, 0.00005f);
 	assert(get_fault(&foc) == FAULT_MOTOR_OVER_CURRENT);
 	assert(!test_pwm_enabled);
+
+	foc_t boot_foc;
+	test_calibration_allowed = true;
+	assert(foc_init(&boot_foc, &config));
+	test_boot_write_result = true;
+	test_reset_called = false;
+	assert(request_bootloader(&boot_foc, 0x424f4f54U));
+	motor_process(&boot_foc, 0.001f);
+	assert(get_motor_state(&boot_foc) == MOTOR_BOOT);
+	motor_process(&boot_foc, 0.001f);
+	assert(test_boot_magic == 0x424f4f54U);
+	assert(test_reset_called);
+	assert(get_fault(&boot_foc) == FAULT_BOOT_REQUEST);
 
 	foc_t failed_foc;
 	test_calibration_allowed = false;

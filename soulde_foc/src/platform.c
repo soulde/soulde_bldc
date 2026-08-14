@@ -66,3 +66,11 @@ SOULDE_FOC_WEAK void set_pwm_enabled(bool enable) {
 SOULDE_FOC_WEAK void notify_fault(fault_code_t fault) {
 	(void)fault;
 }
+
+SOULDE_FOC_WEAK bool write_boot_magic(uint32_t magic) {
+	(void)magic;
+	return false;
+}
+
+SOULDE_FOC_WEAK void system_reset(void) {
+}

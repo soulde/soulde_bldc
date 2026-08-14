@@ -42,6 +42,27 @@ typedef enum {
 } run_state_t;
 
 typedef enum {
+	MOTOR_UNINITIALIZED = 0,
+	MOTOR_CALIBRATING_OFFSETS,
+	MOTOR_DISABLED,
+	MOTOR_STARTING,
+	MOTOR_ENABLED,
+	MOTOR_STOPPING,
+	MOTOR_DETECTING,
+	MOTOR_BOOT,
+	MOTOR_FAULT_LATCHED
+} motor_state_t;
+
+typedef enum {
+	MOTOR_EVENT_NONE = 0,
+	MOTOR_EVENT_ENABLE = 1U << 0,
+	MOTOR_EVENT_DISABLE = 1U << 1,
+	MOTOR_EVENT_BOOT = 1U << 2,
+	MOTOR_EVENT_DETECT = 1U << 3,
+	MOTOR_EVENT_CANCEL = 1U << 4
+} motor_event_t;
+
+typedef enum {
 	CONTROL_MODE_NONE = 0,
 	CONTROL_MODE_CURRENT,
 	CONTROL_MODE_BRAKE,
@@ -57,7 +78,8 @@ typedef enum {
 	FAULT_UNDER_VOLTAGE,
 	FAULT_OVER_VOLTAGE,
 	FAULT_MOTOR_OVER_CURRENT,
-	FAULT_INVALID_MEASUREMENT
+	FAULT_INVALID_MEASUREMENT,
+	FAULT_BOOT_REQUEST
 } fault_code_t;
 
 typedef enum {
@@ -113,6 +135,9 @@ typedef struct {
 	float hfi_gain;
 	float hfi_max_error;
 	float hfi_current_hysteresis;
+	float stop_current_ramp;
+	float stop_current_threshold;
+	float current_off_delay;
 	float hfi_max_electrical_speed;
 	uint16_t hfi_start_cycles;
 } foc_config_t;
@@ -183,12 +208,21 @@ typedef struct {
 } foc_state_data_t;
 
 typedef struct {
+	motor_state_t state;
+	float state_time;
+	float current_off_time;
+	uint32_t pending_events;
+	uint32_t boot_magic;
+} motor_manager_t;
+
+typedef struct {
 	foc_config_t config;
 	foc_state_data_t state;
 	run_state_t run_state;
 	control_mode_t control_mode;
 	bool initialized;
 	fault_code_t fault;
+	motor_manager_t manager;
 } foc_t;
 
 #endif

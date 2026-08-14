@@ -67,6 +67,9 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->hfi_gain = 0.1f;
 	parameters->hfi_max_error = 0.5f;
 	parameters->hfi_current_hysteresis = 0.1f;
+	parameters->stop_current_ramp = 500.0f;
+	parameters->stop_current_threshold = 0.5f;
+	parameters->current_off_delay = 0.1f;
 	parameters->hfi_max_electrical_speed = 300.0f;
 	parameters->hfi_start_cycles = 4U;
 }
@@ -94,6 +97,8 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 		parameters->encoder_electrical_offset, parameters->hfi_voltage,
 		parameters->hfi_gain, parameters->hfi_max_error,
 		parameters->hfi_current_hysteresis,
+		parameters->stop_current_ramp, parameters->stop_current_threshold,
+		parameters->current_off_delay,
 		parameters->hfi_max_electrical_speed
 	};
 
@@ -140,6 +145,9 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->hfi_samples == 32U) && parameters->hfi_gain > 0.0f &&
 			parameters->hfi_max_error > 0.0f &&
 			parameters->hfi_current_hysteresis >= 0.0f &&
+			parameters->stop_current_ramp > 0.0f &&
+			parameters->stop_current_threshold >= 0.0f &&
+			parameters->current_off_delay >= 0.0f &&
 			parameters->hfi_max_electrical_speed > 0.0f &&
 			parameters->hfi_start_cycles > 0U;
 }
@@ -192,6 +200,9 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.hfi_gain = parameters->hfi_gain;
 	updated.hfi_max_error = parameters->hfi_max_error;
 	updated.hfi_current_hysteresis = parameters->hfi_current_hysteresis;
+	updated.stop_current_ramp = parameters->stop_current_ramp;
+	updated.stop_current_threshold = parameters->stop_current_threshold;
+	updated.current_off_delay = parameters->current_off_delay;
 	updated.hfi_max_electrical_speed = parameters->hfi_max_electrical_speed;
 	updated.hfi_start_cycles = parameters->hfi_start_cycles;
 	*config = updated;

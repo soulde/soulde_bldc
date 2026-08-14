@@ -15,7 +15,9 @@ static float clamp_abs(float value, float limit) {
 }
 
 static bool can_start(const foc_t *foc) {
-	return foc != NULL && foc->initialized && foc->fault == FAULT_NONE;
+	return foc != NULL && foc->initialized && foc->fault == FAULT_NONE &&
+			(foc->manager.state == MOTOR_DISABLED ||
+			foc->manager.state == MOTOR_ENABLED);
 }
 
 static void reset_outer_control(foc_t *foc) {
@@ -34,7 +36,7 @@ void set_current(foc_t *foc, float current) {
 	reset_outer_control(foc);
 	foc->state.id_set = 0.0f;
 	foc->state.iq_set = clamp_abs(current, foc->state.current_limit);
-	foc->run_state = RUN_STATE_RUNNING;
+	enable_motor(foc);
 }
 
 void set_brake_current(foc_t *foc, float current) {
@@ -46,7 +48,7 @@ void set_brake_current(foc_t *foc, float current) {
 	reset_outer_control(foc);
 	foc->state.id_set = 0.0f;
 	foc->state.iq_set = fabsf(clamp_abs(current, foc->state.current_limit));
-	foc->run_state = RUN_STATE_RUNNING;
+	enable_motor(foc);
 }
 
 void set_speed(foc_t *foc, float electrical_speed) {
@@ -60,7 +62,7 @@ void set_speed(foc_t *foc, float electrical_speed) {
 	foc->state.id_set = 0.0f;
 	foc->state.iq_set = 0.0f;
 	foc->state.speed_set = electrical_speed;
-	foc->run_state = RUN_STATE_RUNNING;
+	enable_motor(foc);
 }
 
 void set_position(foc_t *foc, float position) {
@@ -74,7 +76,7 @@ void set_position(foc_t *foc, float position) {
 	foc->state.id_set = 0.0f;
 	foc->state.iq_set = 0.0f;
 	foc->state.position_set = position;
-	foc->run_state = RUN_STATE_RUNNING;
+	enable_motor(foc);
 }
 
 void set_handbrake_current(foc_t *foc, float current) {
@@ -85,7 +87,7 @@ void set_handbrake_current(foc_t *foc, float current) {
 	reset_outer_control(foc);
 	foc->state.id_set = 0.0f;
 	foc->state.iq_set = clamp_abs(current, foc->state.current_limit);
-	foc->run_state = RUN_STATE_RUNNING;
+	enable_motor(foc);
 }
 
 void set_openloop_current(foc_t *foc, float current, float electrical_speed) {
@@ -97,7 +99,7 @@ void set_openloop_current(foc_t *foc, float current, float electrical_speed) {
 	foc->state.id_set = 0.0f;
 	foc->state.iq_set = clamp_abs(current, foc->state.current_limit);
 	foc->state.openloop_speed = electrical_speed;
-	foc->run_state = RUN_STATE_RUNNING;
+	enable_motor(foc);
 }
 
 void set_openloop_phase(foc_t *foc, float current, float electrical_phase) {
@@ -110,7 +112,7 @@ void set_openloop_phase(foc_t *foc, float current, float electrical_phase) {
 	foc->state.iq_set = clamp_abs(current, foc->state.current_limit);
 	foc->state.openloop_phase = electrical_phase;
 	foc->state.openloop_speed = 0.0f;
-	foc->run_state = RUN_STATE_RUNNING;
+	enable_motor(foc);
 }
 
 void release_motor(foc_t *foc) {
@@ -129,7 +131,7 @@ void stop_motor(foc_t *foc) {
 		return;
 	}
 
-	foc_reset(foc);
+	disable_motor(foc);
 }
 
 void set_runtime_current_limit(foc_t *foc, float max_current) {

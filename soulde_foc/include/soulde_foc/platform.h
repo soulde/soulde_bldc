@@ -26,6 +26,8 @@ bool read_hall_state(uint8_t *state);
 void write_pwm_duty(const uint32_t duty[3], uint32_t period);
 void set_pwm_enabled(bool enable);
 void notify_fault(fault_code_t fault);
+bool write_boot_magic(uint32_t magic);
+void system_reset(void);
 
 #ifdef __cplusplus
 }

@@ -1,0 +1,199 @@
+#include "soulde_foc/host_parameters.h"
+
+#include <math.h>
+#include <stddef.h>
+#include <string.h>
+
+static bool hall_table_valid(const int8_t table[8]) {
+	for (uint32_t index = 0U; index < 8U; ++index) {
+		if (table[index] < -1 || table[index] > 5) {
+			return false;
+		}
+	}
+	return true;
+}
+
+static bool all_finite(const float *values, size_t count) {
+	for (size_t index = 0U; index < count; ++index) {
+		if (!isfinite(values[index])) {
+			return false;
+		}
+	}
+	return true;
+}
+
+void host_parameters_default(host_parameters_t *parameters) {
+	if (parameters == NULL) {
+		return;
+	}
+
+	parameters->current_kp = 0.03f;
+	parameters->current_ki = 50.0f;
+	parameters->current_filter_const = 0.1f;
+	parameters->motor_ld = 10.0e-6f;
+	parameters->motor_lq = 10.0e-6f;
+	parameters->motor_flux_linkage = 0.00245f;
+	parameters->decoupling_mode = DECOUPLING_DISABLED;
+	parameters->max_current = 60.0f;
+	parameters->max_duty = 0.95f;
+	parameters->overmod_factor = 1.0f;
+	parameters->vd_max_fraction = 0.98f;
+	parameters->min_bus_voltage = 8.0f;
+	parameters->max_bus_voltage = 57.0f;
+	parameters->absolute_max_motor_current = 130.0f;
+	parameters->speed_kp = 0.005f;
+	parameters->speed_ki = 0.01f;
+	parameters->speed_integral_max = 60.0f;
+	parameters->position_kp = 10.0f;
+	parameters->position_ki = 0.0f;
+	parameters->position_kd = 0.1f;
+	parameters->position_integral_max = 60.0f;
+	parameters->angle_source = ANGLE_SOURCE_EXTERNAL;
+	parameters->motor_resistance = 0.015f;
+	parameters->observer_gain = 9.0e7f;
+	parameters->observer_type = OBSERVER_MXLEMMING_LAMBDA_COMP;
+	parameters->observer_pll_kp = 2000.0f;
+	parameters->observer_pll_ki = 30000.0f;
+	parameters->sensorless_transition_speed = 1500.0f;
+	parameters->motor_pole_pairs = 7U;
+	parameters->encoder_inverted = false;
+	parameters->encoder_electrical_offset = 0.0f;
+	const int8_t hall_table[8] = {-1, 0, 4, 5, 2, 1, 3, -1};
+	memcpy(parameters->hall_table, hall_table, sizeof(hall_table));
+	parameters->hfi_voltage = 3.0f;
+	parameters->hfi_mode = HFI_MODE_V5;
+	parameters->hfi_ambiguity = HFI_AMBIGUITY_SIX_VECTOR;
+	parameters->hfi_samples = 16U;
+	parameters->hfi_gain = 0.1f;
+	parameters->hfi_max_error = 0.5f;
+	parameters->hfi_current_hysteresis = 0.1f;
+	parameters->hfi_max_electrical_speed = 300.0f;
+	parameters->hfi_start_cycles = 4U;
+}
+
+bool host_parameters_validate(const host_parameters_t *parameters) {
+	if (parameters == NULL ||
+			parameters->decoupling_mode < DECOUPLING_DISABLED ||
+			parameters->decoupling_mode > DECOUPLING_CROSS_BEMF) {
+		return false;
+	}
+	const float values[] = {
+		parameters->current_kp, parameters->current_ki,
+		parameters->current_filter_const, parameters->motor_ld,
+		parameters->motor_lq, parameters->motor_flux_linkage,
+		parameters->max_current, parameters->max_duty,
+		parameters->overmod_factor, parameters->vd_max_fraction,
+		parameters->min_bus_voltage, parameters->max_bus_voltage,
+		parameters->absolute_max_motor_current, parameters->speed_kp,
+		parameters->speed_ki, parameters->speed_integral_max,
+		parameters->position_kp, parameters->position_ki,
+		parameters->position_kd, parameters->position_integral_max,
+		parameters->motor_resistance, parameters->observer_gain,
+		parameters->observer_pll_kp, parameters->observer_pll_ki,
+		parameters->sensorless_transition_speed,
+		parameters->encoder_electrical_offset, parameters->hfi_voltage,
+		parameters->hfi_gain, parameters->hfi_max_error,
+		parameters->hfi_current_hysteresis,
+		parameters->hfi_max_electrical_speed
+	};
+
+	return all_finite(values, sizeof(values) / sizeof(values[0])) &&
+			parameters->current_kp >= 0.0f && parameters->current_ki >= 0.0f &&
+			parameters->current_filter_const >= 0.0f &&
+			parameters->current_filter_const <= 1.0f &&
+			parameters->motor_ld > 0.0f && parameters->motor_lq > 0.0f &&
+			parameters->motor_flux_linkage >= 0.0f &&
+			parameters->max_current > 0.0f && parameters->max_duty > 0.0f &&
+			parameters->max_duty <= 1.0f &&
+			parameters->overmod_factor > 0.0f &&
+			parameters->vd_max_fraction > 0.0f &&
+			parameters->vd_max_fraction <= 1.0f &&
+			parameters->min_bus_voltage > 0.0f &&
+			parameters->max_bus_voltage > parameters->min_bus_voltage &&
+			parameters->absolute_max_motor_current > parameters->max_current &&
+			parameters->speed_kp >= 0.0f && parameters->speed_ki >= 0.0f &&
+			parameters->speed_integral_max >= 0.0f &&
+			parameters->position_kp >= 0.0f && parameters->position_ki >= 0.0f &&
+			parameters->position_kd >= 0.0f &&
+			parameters->position_integral_max >= 0.0f &&
+			parameters->angle_source >= ANGLE_SOURCE_EXTERNAL &&
+			parameters->angle_source <= ANGLE_SOURCE_HFI &&
+			(parameters->angle_source == ANGLE_SOURCE_EXTERNAL ||
+			parameters->motor_flux_linkage > 0.0f) &&
+			(parameters->angle_source != ANGLE_SOURCE_HFI ||
+			fabsf(parameters->motor_ld - parameters->motor_lq) >= 1.0e-9f) &&
+			parameters->motor_resistance > 0.0f &&
+			parameters->observer_gain > 0.0f &&
+			parameters->observer_type >= OBSERVER_ORTEGA_ORIGINAL &&
+			parameters->observer_type <= OBSERVER_MXV_LAMBDA_COMP_LIN &&
+			parameters->observer_pll_kp >= 0.0f &&
+			parameters->observer_pll_ki >= 0.0f &&
+			parameters->sensorless_transition_speed > 0.0f &&
+			parameters->motor_pole_pairs > 0U &&
+			hall_table_valid(parameters->hall_table) &&
+			parameters->hfi_voltage > 0.0f &&
+			parameters->hfi_mode >= HFI_MODE_V3 &&
+			parameters->hfi_mode <= HFI_MODE_V5 &&
+			parameters->hfi_ambiguity >= HFI_AMBIGUITY_SIX_VECTOR &&
+			parameters->hfi_ambiguity <= HFI_AMBIGUITY_D_DOUBLE_PULSE &&
+			(parameters->hfi_samples == 8U || parameters->hfi_samples == 16U ||
+			parameters->hfi_samples == 32U) && parameters->hfi_gain > 0.0f &&
+			parameters->hfi_max_error > 0.0f &&
+			parameters->hfi_current_hysteresis >= 0.0f &&
+			parameters->hfi_max_electrical_speed > 0.0f &&
+			parameters->hfi_start_cycles > 0U;
+}
+
+bool apply_host_parameters(foc_config_t *config,
+		const host_parameters_t *parameters) {
+	if (config == NULL || !host_parameters_validate(parameters)) {
+		return false;
+	}
+
+	/* Validate first, then update as one logical transaction. */
+	foc_config_t updated = *config;
+	updated.current_kp = parameters->current_kp;
+	updated.current_ki = parameters->current_ki;
+	updated.current_filter_const = parameters->current_filter_const;
+	updated.motor_ld = parameters->motor_ld;
+	updated.motor_lq = parameters->motor_lq;
+	updated.motor_flux_linkage = parameters->motor_flux_linkage;
+	updated.decoupling_mode = parameters->decoupling_mode;
+	updated.max_current = parameters->max_current;
+	updated.max_duty = parameters->max_duty;
+	updated.overmod_factor = parameters->overmod_factor;
+	updated.vd_max_fraction = parameters->vd_max_fraction;
+	updated.min_bus_voltage = parameters->min_bus_voltage;
+	updated.max_bus_voltage = parameters->max_bus_voltage;
+	updated.absolute_max_motor_current = parameters->absolute_max_motor_current;
+	updated.speed_kp = parameters->speed_kp;
+	updated.speed_ki = parameters->speed_ki;
+	updated.speed_integral_max = parameters->speed_integral_max;
+	updated.position_kp = parameters->position_kp;
+	updated.position_ki = parameters->position_ki;
+	updated.position_kd = parameters->position_kd;
+	updated.position_integral_max = parameters->position_integral_max;
+	updated.angle_source = parameters->angle_source;
+	updated.motor_resistance = parameters->motor_resistance;
+	updated.observer_gain = parameters->observer_gain;
+	updated.observer_type = parameters->observer_type;
+	updated.observer_pll_kp = parameters->observer_pll_kp;
+	updated.observer_pll_ki = parameters->observer_pll_ki;
+	updated.sensorless_transition_speed = parameters->sensorless_transition_speed;
+	updated.motor_pole_pairs = parameters->motor_pole_pairs;
+	updated.encoder_inverted = parameters->encoder_inverted;
+	updated.encoder_electrical_offset = parameters->encoder_electrical_offset;
+	memcpy(updated.hall_table, parameters->hall_table,
+			sizeof(updated.hall_table));
+	updated.hfi_voltage = parameters->hfi_voltage;
+	updated.hfi_mode = parameters->hfi_mode;
+	updated.hfi_ambiguity = parameters->hfi_ambiguity;
+	updated.hfi_samples = parameters->hfi_samples;
+	updated.hfi_gain = parameters->hfi_gain;
+	updated.hfi_max_error = parameters->hfi_max_error;
+	updated.hfi_current_hysteresis = parameters->hfi_current_hysteresis;
+	updated.hfi_max_electrical_speed = parameters->hfi_max_electrical_speed;
+	updated.hfi_start_cycles = parameters->hfi_start_cycles;
+	*config = updated;
+	return true;
+}

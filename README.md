@@ -1,0 +1,348 @@
+# soulde_foc
+
+可移植的 C99 FOC 电流环静态库，固定面向低侧双分流和 V0 采样。首版从 `soulde_bldc`
+裁剪出同步电流采样、Clarke/Park、
+d/q PI、PMSM 解耦、电压限幅、逆 Park 和 SVM，并用 weak 平台函数隔离 ADC/DMA、角度、
+母线电压和 PWM 寄存器操作。
+
+## 作为子目录使用
+
+```cmake
+add_subdirectory(path/to/soulde_foc)
+target_link_libraries(your_target PRIVATE soulde::foc)
+```
+
+外层根 `CMakeLists.txt` 仅包含 `add_subdirectory(soulde_foc)`；库源码列表及编译属性位于
+内层 `soulde_foc/CMakeLists.txt`。宿主工程若不需要测试，可设置：
+
+```cmake
+set(SOULDE_FOC_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+add_subdirectory(path/to/soulde_foc)
+```
+
+## 模块划分
+
+```text
+soulde_foc/soulde_foc/
+├── include/soulde_foc/
+│   ├── foc.h                 聚合 API
+│   ├── types.h               配置、枚举和运行状态
+│   ├── current_sample.h      ADC/DMA 电流采样和 ISR
+│   ├── transforms.h          Clarke、Park、逆 Park
+│   ├── current_control.h     d/q PI、解耦和限幅
+│   ├── outer_control.h       速度、位置和开环目标生成
+│   ├── rotor_estimation.h    observer、传感器融合和 HFI
+│   ├── host_parameters.h     上位机可调参数和配置映射
+│   ├── modulation.h          SVM 和 PWM 比较值
+│   ├── protection.h          电压、电流保护和故障锁存
+│   ├── voltage_reconstruction.h  PWM 电压重建和死区补偿
+│   ├── app.h                 应用层命令
+│   ├── platform.h            weak 平台硬件接口
+│   └── platform_config.h     板级电流采样宏
+└── src/
+    ├── foc.c
+    ├── current_sample.c
+    ├── transforms.c
+    ├── current_control.c
+    ├── outer_control.c
+    ├── rotor_estimation.c
+    ├── host_parameters.c
+    ├── modulation.c
+    ├── protection.c
+    ├── voltage_reconstruction.c
+    ├── app.c
+    └── platform.c
+```
+
+可以只包含聚合头 `soulde_foc/foc.h`，也可以单独包含某个功能模块头。
+
+## 上位机参数
+
+`host_parameters_t` 集中保存允许由上位机调整和持久化的控制参数。应用前会完整校验，只有全部
+字段有效才写入 `foc_config_t`：
+
+```c
+foc_config_t config;
+host_parameters_t parameters;
+
+foc_default_config(&config);
+host_parameters_default(&parameters);
+
+parameters.current_kp = 0.05f;
+parameters.current_ki = 30.0f;
+parameters.max_current = 40.0f;
+
+if (!apply_host_parameters(&config, &parameters)) {
+	/* Reject the host packet. config remains unchanged. */
+}
+```
+
+ADC offset 属于每次上电得到的运行状态，保存在 `foc.state.current_offsets`；ADC-to-A scale 和
+PWM period 属于板级编译配置。它们都不在 `host_parameters_t` 中，也不会被持久化参数覆盖。
+
+`foc_config_t` 在 `foc_init()` 前完成写入和一次性校验，电流 ISR 只读配置，不做逐周期重复
+校验。运行中需要临时降低电流时，`set_runtime_current_limit()` 修改的是
+`foc.state.current_limit`，不会改写 `foc.config.max_current`，且不能超过配置上限。
+
+持久化时保存和恢复整个 `host_parameters_t`，不要保存 `foc.state`，也不要用运行命令代替配置：
+
+```c
+host_parameters_default(&parameters);
+load_parameters(&parameters);          /* Application-owned flash/EEPROM code. */
+if (!apply_host_parameters(&config, &parameters)) {
+	/* Reject damaged or incompatible stored data. */
+}
+
+parameters.max_current = new_limit;
+if (host_parameters_validate(&parameters)) {
+	save_parameters(&parameters);        /* Persist first or report save failure. */
+	apply_host_parameters(&config, &parameters); /* Takes effect on next foc_init(). */
+}
+```
+
+库本身不操作 Flash/EEPROM；`load_parameters()` 和 `save_parameters()` 由应用实现。所有需要保存
+的可调项都位于 `host_parameters_t`，`set_current()`、`set_speed()`、
+`set_runtime_current_limit()` 等只属于本次运行命令。
+
+## 平台移植
+
+在平台工程中提供以下同名强符号，以覆盖库内 weak 默认实现：
+
+```c
+bool read_current_samples_raw(float raw[2]);
+void configure_current_sample_pair(current_pair_t pair);
+bool begin_current_offset_calibration(void);
+void end_current_offset_calibration(bool success);
+void delay_microseconds(uint32_t microseconds);
+float read_bus_voltage(void);
+float read_electrical_phase(void);
+float read_electrical_speed(void);
+float read_position(void);
+bool read_hall_state(uint8_t *state);
+void write_pwm_duty(const uint32_t duty[3], uint32_t period);
+void set_pwm_enabled(bool enable);
+void notify_fault(fault_code_t fault);
+```
+
+`read_position()` 始终返回机械角度，单位 rad。编码器模式由库内部完成电角度换算：
+
+```c
+electrical_phase = mechanical_position * motor_pole_pairs;
+electrical_phase = encoder_inverted ? -electrical_phase : electrical_phase;
+electrical_phase += encoder_electrical_offset;
+```
+
+平台不需要另外提供编码器电角度接口。`read_hall_state()` 返回三路 Hall 组成的 `0..7` 状态，
+库使用上位机参数中的 `hall_table[8]` 转换为六个电气扇区；0、7 默认无效。
+
+`ANGLE_SOURCE_EXTERNAL` 使用 `read_electrical_phase()` 和 `read_electrical_speed()`；选择
+sensorless、encoder、Hall 或 HFI 后，电角度和电角速度由库内估算链路生成。
+
+DMA 完成中断中调用：
+
+```c
+current_sample_isr(&motor_foc, control_period_seconds);
+```
+
+`read_current_samples_raw()` 返回 V0 稳定窗口内两个同步 ADC 的 DMA 结果，其中 `raw[0]`
+来自 ADC1、`raw[1]` 来自 ADC2。每次 SVM 后，库选择 duty 最大的两相并调用
+`configure_current_sample_pair()` 配置下一次采样：
+
+```text
+CURRENT_PAIR_AB: ADC1=A, ADC2=B
+CURRENT_PAIR_AC: ADC1=A, ADC2=C
+CURRENT_PAIR_BC: ADC1=B, ADC2=C
+```
+
+下一次 DMA 中断按已记录的 pair 解释样本，再用 `ia + ib + ic = 0` 重构未采样相。由于 B 相
+可能来自 ADC1 或 ADC2，运行状态分别保存 `ADC1-A、ADC1-B、ADC2-B、ADC2-C` 四个 offset。
+三相共用编译期 `CURRENT_SCALE`。电角度单位为 rad，电角速度单位为 rad/s。
+
+### 上电电流零点校准
+
+`foc_init()` 会在允许启动电流环前完成整个校准流程：
+
+```text
+关闭 PWM、写入零 duty
+→ begin_current_offset_calibration()
+→ 配置 AB，等待稳定并丢弃样本，平均 ADC1-A/ADC2-B
+→ 配置 BC，等待稳定并丢弃样本，平均 ADC1-B/ADC2-C
+→ 写入 foc.state.current_offsets 的四个 offset
+→ end_current_offset_calibration(true)
+→ 恢复默认 AB 组合并标记 initialized
+```
+
+目标平台必须覆盖所有校准 weak hook。默认 `begin_current_offset_calibration()` 返回 `false`，
+因此未完成平台移植时 `foc_init()` 会失败并保持 PWM 关闭。任何采样失败或 NaN/Inf 也会使
+初始化失败；失败时不会写入部分 offset。
+
+校准参数可以通过板级宏覆盖：
+
+```cmake
+target_compile_definitions(soulde_foc PUBLIC
+	CURRENT_OFFSET_CALIBRATION_SAMPLES=1000UL
+	CURRENT_OFFSET_DISCARD_SAMPLES=10UL
+	CURRENT_OFFSET_SETTLE_US=1000UL
+)
+```
+
+`begin_current_offset_calibration()` 应确认功率级无输出且电机无电流；
+`delay_microseconds()` 用于 ADC channel 切换后的硬件稳定等待。
+
+板级工程通过 CMake 编译定义提供采样电路参数：
+
+```cmake
+target_compile_definitions(soulde_foc PUBLIC
+	V_REG=3.3f
+	ADC_MAX_VALUE=4095.0f
+	CURRENT_SHUNT_RES=0.0005f
+	CURRENT_AMP_GAIN=20.0f
+	PWM_FREQUENCY=25000UL
+	PWM_TIMER_CLOCK=168000000UL
+	PWM_DEADTIME_NS=500.0f
+)
+```
+
+库按照与 `soulde_bldc` 相同的公式计算：
+
+```c
+#define CURRENT_SCALE \
+		((V_REG / ADC_MAX_VALUE) / \
+		(CURRENT_SHUNT_RES * CURRENT_AMP_GAIN))
+```
+
+这些宏必须为正值。未提供时，`platform_config.h` 中的默认值只用于 host 编译和测试，实际
+移植时必须按硬件覆盖。
+
+PWM 使用与 `soulde_bldc` 相同的中心对齐定时器 period 语义：
+
+```c
+#define PWM_PERIOD_TICKS (PWM_TIMER_CLOCK / PWM_FREQUENCY)
+```
+
+默认 `PWM_FREQUENCY` 为 25 kHz，`PWM_TIMER_CLOCK` 为 168 MHz，因此 period 为 6720 ticks。
+平台需要把定时器配置成中心对齐模式，并在 `write_pwm_duty()` 中将三相比较值写入 CCR。
+
+### 电压重建边界
+
+本库不采集三相端电压，也没有 `read_phase_voltages()` 硬件接口。运行时只使用母线电压和
+PWM 调制量重建电机坐标系电压：
+
+```c
+v_alpha = mod_alpha_actual * (2.0f / 3.0f) * v_bus;
+v_beta  = mod_beta_actual  * (2.0f / 3.0f) * v_bus;
+```
+
+`mod_alpha_actual/mod_beta_actual` 按三相电流方向和 `PWM_DEADTIME_NS` 修正死区造成的电压
+误差。默认死区为 500 ns，板级工程必须将该宏改成实际定时器死区。
+
+VESC 的 `HW_HAS_PHASE_FILTERS` 指三相分压、RC 滤波和 ADC 采集组成的硬件相滤波器。当前硬件
+没有三相电压采样，因此该功能明确不实现；不能把这里的 PWM 电压重建称为 VESC 硬件相滤波。
+
+## 保护与故障恢复
+
+电流采样 ISR 每周期检查母线电压和重构后的三相电流：
+
+- `min_bus_voltage`：母线欠压阈值，默认 8 V；
+- `max_bus_voltage`：母线过压阈值，默认 57 V；
+- `absolute_max_motor_current`：任一相的绝对过流阈值，默认 130 A。
+
+触发保护后故障锁存，立即写零 duty、关闭 PWM 并调用 weak `notify_fault()`。应用层在故障
+锁存期间拒绝启动。确认功率级处于停止状态且母线电压恢复到有效范围后，调用
+`clear_fault()` 显式清除故障。
+
+本库不测量母线输入电流，因此不实现母线电流过流保护；`absolute_max_motor_current` 只保护
+由低侧采样得到的电机相电流。阈值属于 `host_parameters_t` 中可由上位机调整的参数。
+
+## 控制模式
+
+库不提供 duty 控制。应用层提供以下控制入口：
+
+```c
+set_current(&motor_foc, current_a);
+set_brake_current(&motor_foc, current_a);
+set_speed(&motor_foc, electrical_rad_per_second);
+set_position(&motor_foc, mechanical_position_rad);
+set_handbrake_current(&motor_foc, current_a);
+set_openloop_current(&motor_foc, current_a, electrical_rad_per_second);
+set_openloop_phase(&motor_foc, current_a, electrical_phase_rad);
+```
+
+- 速度模式使用电角速度 PI 生成 `Iq`，反馈来自 `read_electrical_speed()`；
+- 位置模式使用最短圆周误差的机械位置 PID 生成 `Iq`，反馈来自 weak
+  `read_position()`；
+- 手刹模式强制电角度为 0，以电流环和 SVM 产生固定定子电流矢量，不是三相下管常开；
+- 旋转开环模式按指定电角速度积分电角度；固定相位开环模式直接使用指定电角度；
+- 手刹和开环模式不使用电机模型解耦，其他闭环模式保持配置的解耦策略。
+
+速度 PI 和位置 PID 参数全部位于 `host_parameters_t`。默认值只是可编译、可测试的起点，必须
+根据电机、负载、传感器周期和电流环带宽重新整定。`release_motor()` 会退出外环并把电流目标
+置零，`stop_motor()` 会立即关闭 PWM。
+
+## 构建
+
+```sh
+cmake -S . -B build
+cmake --build build
+./build/soulde_foc/tests/foc_tests
+```
+
+外层根文件按嵌入式子目录用途严格只包含 `add_subdirectory(soulde_foc)`，因此直接把外层当作
+顶级工程配置时 CMake 会提示缺少顶层 `project()`，并且顶层 `ctest` 不会发现测试；库编译和
+测试程序本身不受影响。常规用法是把整个外层目录复制进已有 CMake 工程。
+
+## 当前范围
+
+已实现电流、制动、速度、位置、手刹、旋转开环和固定相位开环模式，以及全部 7 种 VESC
+observer 核心算法、PLL、encoder/Hall 与 observer 融合和低侧 V0 采样适用的 HFI V3/V5。
+
+HFI 支持 8/16/32 方向响应扫描、一/二次谐波角度估算、六矢量、d 轴单脉冲和双脉冲极性
+判定，以及 V3 的 ±45° 注入和 V5 的 d 轴注入。启动扫描完成前
+会禁止 `Iq` 输出，低速使用 HFI，超过 `hfi_max_electrical_speed` 后切换 observer。它只适合
+具有足够凸极性的电机，需要正确的 `Ld/Lq`、电阻、磁链、死区和电流 offset，并且必须在真实
+硬件上调参验证；host 编译通过不代表 HFI 已在具体电机上验证。
+
+### 与 soulde_bldc 的一致性边界
+
+当前已经逐项对齐：
+
+- ADC offset 后乘 `CURRENT_SCALE` 的相电流换算；
+- 低侧双分流的第三相重构和两相平衡 Clarke 变换；
+- Park、d/q PI、交叉耦合和反电动势前馈；
+- d 轴优先的电压矢量限幅和积分器夹紧；
+- 电压归一化和逆 Park；
+- VESC 六扇区 SVM 时序及 `max_mod` 上限；
+- 默认 `Kp=0.03`、`Ki=50`、`max_duty=0.95`、`vd_max_fraction=0.98`；
+- `PWM_PERIOD_TICKS = PWM_TIMER_CLOCK / PWM_FREQUENCY` 的中心对齐 timer 语义。
+- 按滤波相电流方向进行死区误差补偿，并由 PWM 调制量和母线电压重建
+  `v_alpha/v_beta`。
+- Ortega 磁链 observer 和角度 PLL 的核心公式；
+- encoder/Hall 低速角度与 observer 高速角度的平滑融合；
+- 仅 V0、低侧采样条件下跨 PWM 周期执行的 HFI 注入时序。
+
+以下功能根据当前硬件和库的范围，**明确不迁移**：
+
+- duty 控制模式；
+- 母线输入电流采样、母线电流计算以及母线过流保护；
+- 电机正、负 `Iq` 独立限流；库只使用对称的 `±max_current` 相电流限制；
+- 三相端电压 ADC 采集和 VESC `HW_HAS_PHASE_FILTERS` 硬件相滤波器；
+- 高侧/相分流电流采样模式、V7 采样窗口以及相关模式选择；
+- 依赖相分流或同周期 V0/V7 双采样的 HFI V2/V4；
+- BLDC 六步换相和有刷 DC 电机控制。
+
+这些项目不是“等待实现”，库中不会为它们保留配置字段或 weak 硬件接口。除非以后明确改变
+硬件范围，否则不能假定这些能力存在。当前母线保护仅指母线电压过压/欠压，电流保护仅指
+低侧采样得到的电机相电流。
+
+以下功能是**尚未迁移，但以后可以继续迁移**：
+
+- 停止状态下的 offset 慢跟踪；
+- MTPA 和弱磁；
+- 电机参数、Hall table 和编码器参数的在线自动检测；
+- timer thread 中的最小电流释放和 current-off delay；
+- 相线断线、MOS 异常等更完整的诊断功能。
+
+当前不包含在线参数检测、绘图诊断和自动启动状态机。HFI V2/V4 因为与“低侧分流、仅 V0”
+的硬件边界冲突而明确不实现；不能把当前库视为包含所有硬件采样方式的完整 VESC 功能集。
+
+本项目的裁剪来源为 GPL-3.0 的 VESC firmware，因此本仓库同样采用 GPL-3.0-or-later。

@@ -1,0 +1,65 @@
+#ifndef SOULDE_FOC_HOST_PARAMETERS_H
+#define SOULDE_FOC_HOST_PARAMETERS_H
+
+#include <stdbool.h>
+#include "types.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Parameters intended for host configuration and persistent storage. */
+typedef struct {
+	float current_kp;
+	float current_ki;
+	float current_filter_const;
+	float motor_ld;
+	float motor_lq;
+	float motor_flux_linkage;
+	decoupling_mode_t decoupling_mode;
+	float max_current;
+	float max_duty;
+	float overmod_factor;
+	float vd_max_fraction;
+	float min_bus_voltage;
+	float max_bus_voltage;
+	float absolute_max_motor_current;
+	float speed_kp;
+	float speed_ki;
+	float speed_integral_max;
+	float position_kp;
+	float position_ki;
+	float position_kd;
+	float position_integral_max;
+	angle_source_t angle_source;
+	float motor_resistance;
+	float observer_gain;
+	observer_type_t observer_type;
+	float observer_pll_kp;
+	float observer_pll_ki;
+	float sensorless_transition_speed;
+	uint16_t motor_pole_pairs;
+	bool encoder_inverted;
+	float encoder_electrical_offset;
+	int8_t hall_table[8];
+	float hfi_voltage;
+	hfi_mode_t hfi_mode;
+	hfi_ambiguity_t hfi_ambiguity;
+	uint8_t hfi_samples;
+	float hfi_gain;
+	float hfi_max_error;
+	float hfi_current_hysteresis;
+	float hfi_max_electrical_speed;
+	uint16_t hfi_start_cycles;
+} host_parameters_t;
+
+void host_parameters_default(host_parameters_t *parameters);
+bool host_parameters_validate(const host_parameters_t *parameters);
+bool apply_host_parameters(foc_config_t *config,
+		const host_parameters_t *parameters);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

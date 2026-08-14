@@ -1,0 +1,194 @@
+#ifndef SOULDE_FOC_TYPES_H
+#define SOULDE_FOC_TYPES_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef enum {
+	DECOUPLING_DISABLED = 0,
+	DECOUPLING_CROSS,
+	DECOUPLING_BEMF,
+	DECOUPLING_CROSS_BEMF
+} decoupling_mode_t;
+
+typedef enum {
+	ANGLE_SOURCE_EXTERNAL = 0,
+	ANGLE_SOURCE_SENSORLESS,
+	ANGLE_SOURCE_ENCODER,
+	ANGLE_SOURCE_HALL,
+	ANGLE_SOURCE_HFI
+} angle_source_t;
+
+typedef enum {
+	OBSERVER_ORTEGA_ORIGINAL = 0,
+	OBSERVER_MXLEMMING,
+	OBSERVER_ORTEGA_LAMBDA_COMP,
+	OBSERVER_MXLEMMING_LAMBDA_COMP,
+	OBSERVER_MXV,
+	OBSERVER_MXV_LAMBDA_COMP,
+	OBSERVER_MXV_LAMBDA_COMP_LIN
+} observer_type_t;
+
+typedef enum { HFI_MODE_V3 = 0, HFI_MODE_V5 } hfi_mode_t;
+typedef enum {
+	HFI_AMBIGUITY_SIX_VECTOR = 0,
+	HFI_AMBIGUITY_D_SINGLE_PULSE,
+	HFI_AMBIGUITY_D_DOUBLE_PULSE
+} hfi_ambiguity_t;
+
+typedef enum {
+	RUN_STATE_OFF = 0,
+	RUN_STATE_RUNNING
+} run_state_t;
+
+typedef enum {
+	CONTROL_MODE_NONE = 0,
+	CONTROL_MODE_CURRENT,
+	CONTROL_MODE_BRAKE,
+	CONTROL_MODE_SPEED,
+	CONTROL_MODE_POSITION,
+	CONTROL_MODE_HANDBRAKE,
+	CONTROL_MODE_OPENLOOP,
+	CONTROL_MODE_OPENLOOP_PHASE
+} control_mode_t;
+
+typedef enum {
+	FAULT_NONE = 0,
+	FAULT_UNDER_VOLTAGE,
+	FAULT_OVER_VOLTAGE,
+	FAULT_MOTOR_OVER_CURRENT,
+	FAULT_INVALID_MEASUREMENT
+} fault_code_t;
+
+typedef enum {
+	CURRENT_PAIR_AB = 0,
+	CURRENT_PAIR_AC,
+	CURRENT_PAIR_BC
+} current_pair_t;
+
+typedef struct {
+	float adc1_a;
+	float adc1_b;
+	float adc2_b;
+	float adc2_c;
+} current_offsets_t;
+
+typedef struct {
+	float current_kp;
+	float current_ki;
+	float current_filter_const;
+	float motor_ld;
+	float motor_lq;
+	float motor_flux_linkage;
+	decoupling_mode_t decoupling_mode;
+	float max_current;
+	float max_duty;
+	float overmod_factor;
+	float vd_max_fraction;
+	float min_bus_voltage;
+	float max_bus_voltage;
+	float absolute_max_motor_current;
+	float speed_kp;
+	float speed_ki;
+	float speed_integral_max;
+	float position_kp;
+	float position_ki;
+	float position_kd;
+	float position_integral_max;
+	angle_source_t angle_source;
+	float motor_resistance;
+	float observer_gain;
+	observer_type_t observer_type;
+	float observer_pll_kp;
+	float observer_pll_ki;
+	float sensorless_transition_speed;
+	uint16_t motor_pole_pairs;
+	bool encoder_inverted;
+	float encoder_electrical_offset;
+	int8_t hall_table[8];
+	float hfi_voltage;
+	hfi_mode_t hfi_mode;
+	hfi_ambiguity_t hfi_ambiguity;
+	uint8_t hfi_samples;
+	float hfi_gain;
+	float hfi_max_error;
+	float hfi_current_hysteresis;
+	float hfi_max_electrical_speed;
+	uint16_t hfi_start_cycles;
+} foc_config_t;
+
+typedef struct {
+	current_offsets_t current_offsets;
+	float phase_current[3];
+	float i_alpha;
+	float i_beta;
+	float phase;
+	float phase_sin;
+	float phase_cos;
+	float id_set;
+	float iq_set;
+	float id;
+	float iq;
+	float id_filter;
+	float iq_filter;
+	float vd_int;
+	float vq_int;
+	float vd;
+	float vq;
+	float mod_d;
+	float mod_q;
+	float mod_alpha;
+	float mod_beta;
+	float bus_voltage;
+	float electrical_speed;
+	float speed_set;
+	float position;
+	float position_set;
+	float speed_integral;
+	float position_integral;
+	float position_error_previous;
+	bool position_error_initialized;
+	float openloop_phase;
+	float openloop_speed;
+	float observer_flux_alpha;
+	float observer_flux_beta;
+	float observer_phase;
+	float observer_pll_phase;
+	float observer_pll_speed;
+	float observer_i_alpha_previous;
+	float observer_i_beta_previous;
+	float observer_lambda;
+	float sensor_phase;
+	float hfi_angle;
+	float hfi_response[32];
+	float hfi_previous_current;
+	float hfi_injection_angle;
+	uint8_t hfi_index;
+	uint16_t hfi_cycles;
+	bool hfi_last_injection_valid;
+	bool hfi_last_injection_negative;
+	bool hfi_ready;
+	float hfi_axis_sin;
+	float hfi_axis_cos;
+	float hfi_last_q_sign;
+	float current_abs;
+	float current_limit;
+	float v_alpha;
+	float v_beta;
+	float mod_alpha_measured;
+	float mod_beta_measured;
+	uint32_t duty[3];
+	uint8_t svm_sector;
+	current_pair_t current_pair;
+} foc_state_data_t;
+
+typedef struct {
+	foc_config_t config;
+	foc_state_data_t state;
+	run_state_t run_state;
+	control_mode_t control_mode;
+	bool initialized;
+	fault_code_t fault;
+} foc_t;
+
+#endif

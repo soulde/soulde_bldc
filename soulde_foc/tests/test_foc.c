@@ -1,0 +1,344 @@
+#include "soulde_foc/foc.h"
+#include "soulde_foc/app.h"
+#include "soulde_foc/platform.h"
+
+#include <assert.h>
+#include <math.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+
+static float test_raw[2];
+static float test_bus_voltage;
+static float test_phase;
+static float test_speed;
+static float test_position;
+static uint32_t test_duty[3];
+static uint32_t test_pwm_period;
+static bool test_pwm_enabled;
+static current_pair_t test_configured_pair;
+static bool test_calibrating;
+static bool test_calibration_allowed = true;
+static bool test_calibration_result;
+static fault_code_t test_notified_fault;
+static bool test_hall_valid;
+static uint8_t test_hall_state;
+
+bool read_current_samples_raw(float raw[2]) {
+	if (test_calibrating) {
+		if (test_configured_pair == CURRENT_PAIR_AB) {
+			raw[0] = 1000.0f;
+			raw[1] = 1020.0f;
+		} else if (test_configured_pair == CURRENT_PAIR_BC) {
+			raw[0] = 1010.0f;
+			raw[1] = 1030.0f;
+		} else {
+			return false;
+		}
+		return true;
+	}
+	raw[0] = test_raw[0];
+	raw[1] = test_raw[1];
+	return true;
+}
+
+void configure_current_sample_pair(current_pair_t pair) {
+	test_configured_pair = pair;
+}
+
+bool begin_current_offset_calibration(void) {
+	test_calibrating = test_calibration_allowed;
+	return test_calibrating;
+}
+
+void end_current_offset_calibration(bool success) {
+	test_calibration_result = success;
+	test_calibrating = false;
+}
+
+void delay_microseconds(uint32_t microseconds) {
+	(void)microseconds;
+}
+
+float read_bus_voltage(void) {
+	return test_bus_voltage;
+}
+
+float read_electrical_phase(void) {
+	return test_phase;
+}
+
+float read_electrical_speed(void) {
+	return test_speed;
+}
+
+float read_position(void) {
+	return test_position;
+}
+
+bool read_hall_state(uint8_t *state) {
+	if (!test_hall_valid) {
+		return false;
+	}
+	*state = test_hall_state;
+	return true;
+}
+
+void write_pwm_duty(const uint32_t duty[3], uint32_t period) {
+	test_pwm_period = period;
+	test_duty[0] = duty[0];
+	test_duty[1] = duty[1];
+	test_duty[2] = duty[2];
+}
+
+void set_pwm_enabled(bool enable) {
+	test_pwm_enabled = enable;
+}
+
+void notify_fault(fault_code_t fault) {
+	test_notified_fault = fault;
+}
+
+static bool near(float a, float b) {
+	return fabsf(a - b) < 1.0e-4f;
+}
+
+int main(void) {
+	uint32_t pair_duty[3] = {900U, 700U, 100U};
+	assert(select_current_pair(pair_duty) == CURRENT_PAIR_AB);
+	pair_duty[0] = 100U;
+	pair_duty[1] = 900U;
+	pair_duty[2] = 700U;
+	assert(select_current_pair(pair_duty) == CURRENT_PAIR_BC);
+	pair_duty[0] = 900U;
+	pair_duty[1] = 100U;
+	pair_duty[2] = 700U;
+	assert(select_current_pair(pair_duty) == CURRENT_PAIR_AC);
+
+	current_offsets_t conversion_offsets = {
+		.adc1_a = 1000.0f,
+		.adc1_b = 1010.0f,
+		.adc2_b = 1020.0f,
+		.adc2_c = 1030.0f
+	};
+	float converted[3];
+	float raw_ab[2] = {1010.0f, 1015.0f};
+	assert(convert_current_samples(&conversion_offsets, CURRENT_PAIR_AB,
+			raw_ab, converted));
+	assert(near(converted[0], 10.0f * CURRENT_SCALE));
+	assert(near(converted[1], -5.0f * CURRENT_SCALE));
+	assert(near(converted[2], -5.0f * CURRENT_SCALE));
+	float raw_ac[2] = {1010.0f, 1025.0f};
+	assert(convert_current_samples(&conversion_offsets, CURRENT_PAIR_AC,
+			raw_ac, converted));
+	assert(near(converted[0], 10.0f * CURRENT_SCALE));
+	assert(near(converted[2], -5.0f * CURRENT_SCALE));
+	assert(near(converted[1], -5.0f * CURRENT_SCALE));
+	float raw_bc[2] = {1020.0f, 1025.0f};
+	assert(convert_current_samples(&conversion_offsets, CURRENT_PAIR_BC,
+			raw_bc, converted));
+	assert(near(converted[1], 10.0f * CURRENT_SCALE));
+	assert(near(converted[2], -5.0f * CURRENT_SCALE));
+	assert(near(converted[0], -5.0f * CURRENT_SCALE));
+
+	uint32_t svm_duty[3];
+	uint8_t svm_sector;
+	space_vector_modulation(0.2f, 0.0f, 0.95f, 1000U,
+			svm_duty, &svm_sector);
+	assert(svm_sector == 1U);
+	assert(svm_duty[0] == 600U);
+	assert(svm_duty[1] == 400U);
+	assert(svm_duty[2] == 400U);
+	space_vector_modulation(1.0f, 0.0f, 0.95f, 1000U,
+			svm_duty, &svm_sector);
+	assert(svm_duty[0] == 975U);
+	assert(svm_duty[1] == 0U);
+	assert(svm_duty[2] == 0U);
+
+	foc_t voltage_foc = {0};
+	foc_default_config(&voltage_foc.config);
+	voltage_foc.state.bus_voltage = 48.0f;
+	voltage_foc.state.mod_alpha = 0.3f;
+	voltage_foc.state.mod_beta = 0.1f;
+	voltage_foc.state.phase_cos = 1.0f;
+	voltage_foc.state.id_filter = 1.0f;
+	reconstruct_phase_voltage(&voltage_foc, 0.00005f);
+	assert(near(voltage_foc.state.mod_alpha_measured, 0.28666666f));
+	assert(near(voltage_foc.state.mod_beta_measured, 0.1f));
+	assert(near(voltage_foc.state.v_alpha, 9.173333f));
+	assert(near(voltage_foc.state.v_beta, 3.2f));
+
+	foc_t estimator_foc = {0};
+	foc_default_config(&estimator_foc.config);
+	estimator_foc.config.angle_source = ANGLE_SOURCE_ENCODER;
+	estimator_foc.config.motor_pole_pairs = 7U;
+	estimator_foc.config.encoder_electrical_offset = 0.1f;
+	estimator_foc.state.observer_flux_alpha =
+			estimator_foc.config.motor_flux_linkage;
+	test_position = 0.2f;
+	assert(update_rotor_estimation(&estimator_foc, 0.00005f));
+	assert(near(estimator_foc.state.phase, 1.5f));
+
+	estimator_foc.config.angle_source = ANGLE_SOURCE_HALL;
+	estimator_foc.state.observer_pll_speed = 0.0f;
+	test_hall_valid = true;
+	test_hall_state = 5U;
+	assert(update_rotor_estimation(&estimator_foc, 0.00005f));
+	assert(near(estimator_foc.state.phase, 1.04719755f));
+	test_hall_valid = false;
+
+	estimator_foc.config.angle_source = ANGLE_SOURCE_SENSORLESS;
+	estimator_foc.state.v_beta = 1.0f;
+	assert(update_rotor_estimation(&estimator_foc, 0.00005f));
+	assert(isfinite(estimator_foc.state.observer_phase));
+
+	estimator_foc.config.angle_source = ANGLE_SOURCE_HFI;
+	estimator_foc.state.bus_voltage = 48.0f;
+	estimator_foc.state.mod_alpha = 0.0f;
+	estimator_foc.state.mod_beta = 0.0f;
+	apply_hfi_injection(&estimator_foc);
+	assert(estimator_foc.state.mod_alpha > 0.0f);
+	estimator_foc.state.mod_alpha = 0.0f;
+	estimator_foc.state.mod_beta = 0.0f;
+	apply_hfi_injection(&estimator_foc);
+	assert(estimator_foc.state.mod_alpha < 0.0f);
+
+	foc_config_t config;
+	foc_default_config(&config);
+	host_parameters_t parameters;
+	host_parameters_default(&parameters);
+	parameters.current_kp = 0.1f;
+	parameters.current_ki = 10.0f;
+	parameters.max_current = 30.0f;
+	assert(apply_host_parameters(&config, &parameters));
+	parameters.max_duty = 2.0f;
+	assert(!apply_host_parameters(&config, &parameters));
+	assert(near(config.max_duty, 0.95f));
+	assert(near(config.vd_max_fraction, 0.98f));
+
+	foc_t foc;
+	assert(foc_init(&foc, &config));
+	assert(foc.initialized);
+	assert(test_calibration_result);
+	assert(near(foc.state.current_offsets.adc1_a, 1000.0f));
+	assert(near(foc.state.current_offsets.adc2_b, 1020.0f));
+	assert(near(foc.state.current_offsets.adc1_b, 1010.0f));
+	assert(near(foc.state.current_offsets.adc2_c, 1030.0f));
+	assert(test_configured_pair == CURRENT_PAIR_AB);
+	float configured_current_limit = foc.config.max_current;
+	set_runtime_current_limit(&foc, 20.0f);
+	assert(near(foc.state.current_limit, 20.0f));
+	assert(near(foc.config.max_current, configured_current_limit));
+	set_current(&foc, 30.0f);
+	assert(near(foc.state.iq_set, 20.0f));
+	set_runtime_current_limit(&foc, configured_current_limit);
+	set_current(&foc, 10.0f);
+
+	test_raw[0] = 1010.0f;
+	test_raw[1] = 1015.0f;
+	test_bus_voltage = 48.0f;
+	test_phase = 0.0f;
+	test_speed = 100.0f;
+	current_sample_isr(&foc, 0.00005f);
+
+	assert(near(foc.state.phase_current[0], 10.0f * CURRENT_SCALE));
+	assert(near(foc.state.phase_current[1], -5.0f * CURRENT_SCALE));
+	assert(near(foc.state.phase_current[2], -5.0f * CURRENT_SCALE));
+	assert(near(foc.state.i_alpha, 10.0f * CURRENT_SCALE));
+	assert(near(foc.state.i_beta, 0.0f));
+	assert(near(foc.state.id, 10.0f * CURRENT_SCALE));
+	assert(near(foc.state.iq, 0.0f));
+	assert(foc.state.vq > 0.0f);
+	assert(test_pwm_enabled);
+	assert(test_pwm_period == PWM_PERIOD_TICKS);
+	assert(test_duty[0] <= PWM_PERIOD_TICKS);
+	assert(test_duty[1] <= PWM_PERIOD_TICKS);
+	assert(test_duty[2] <= PWM_PERIOD_TICKS);
+
+	stop_motor(&foc);
+	assert(!test_pwm_enabled);
+	assert(foc.initialized);
+	assert(near(foc.state.current_offsets.adc1_a, 1000.0f));
+
+	set_speed(&foc, 200.0f);
+	foc.state.current_pair = CURRENT_PAIR_AB;
+	test_speed = 100.0f;
+	current_sample_isr(&foc, 0.00005f);
+	assert(foc.control_mode == CONTROL_MODE_SPEED);
+	assert(foc.state.iq_set > 0.5f);
+
+	set_position(&foc, 0.5f);
+	foc.state.current_pair = CURRENT_PAIR_AB;
+	test_position = 0.0f;
+	current_sample_isr(&foc, 0.00005f);
+	assert(foc.control_mode == CONTROL_MODE_POSITION);
+	assert(near(foc.state.iq_set, 5.0f));
+
+	set_handbrake_current(&foc, 4.0f);
+	foc.state.current_pair = CURRENT_PAIR_AB;
+	test_phase = 1.0f;
+	current_sample_isr(&foc, 0.00005f);
+	assert(foc.control_mode == CONTROL_MODE_HANDBRAKE);
+	assert(near(foc.state.phase, 0.0f));
+	assert(near(foc.state.iq_set, 4.0f));
+
+	set_openloop_phase(&foc, 3.0f, 1.2f);
+	foc.state.current_pair = CURRENT_PAIR_AB;
+	current_sample_isr(&foc, 0.00005f);
+	assert(foc.control_mode == CONTROL_MODE_OPENLOOP_PHASE);
+	assert(near(foc.state.phase, 1.2f));
+
+	set_openloop_current(&foc, 3.0f, 100.0f);
+	foc.state.current_pair = CURRENT_PAIR_AB;
+	current_sample_isr(&foc, 0.001f);
+	assert(foc.control_mode == CONTROL_MODE_OPENLOOP);
+	assert(near(foc.state.phase, 1.3f));
+
+	stop_motor(&foc);
+	assert(clear_fault(&foc));
+	foc.state.current_pair = CURRENT_PAIR_AB;
+	configure_current_sample_pair(CURRENT_PAIR_AB);
+	set_current(&foc, 10.0f);
+	test_bus_voltage = 100.0f;
+	current_sample_isr(&foc, 0.00005f);
+	assert(get_fault(&foc) == FAULT_OVER_VOLTAGE);
+	assert(test_notified_fault == FAULT_OVER_VOLTAGE);
+	assert(!test_pwm_enabled);
+	assert(foc.run_state == RUN_STATE_OFF);
+	set_current(&foc, 10.0f);
+	assert(foc.run_state == RUN_STATE_OFF);
+	assert(!clear_fault(&foc));
+	test_bus_voltage = 48.0f;
+	assert(clear_fault(&foc));
+	assert(get_fault(&foc) == FAULT_NONE);
+
+	foc.state.current_pair = CURRENT_PAIR_AB;
+	configure_current_sample_pair(CURRENT_PAIR_AB);
+	set_current(&foc, 10.0f);
+	test_bus_voltage = 0.0f;
+	current_sample_isr(&foc, 0.00005f);
+	assert(get_fault(&foc) == FAULT_UNDER_VOLTAGE);
+	assert(!test_pwm_enabled);
+	test_bus_voltage = 48.0f;
+	assert(clear_fault(&foc));
+
+	foc.config.absolute_max_motor_current = CURRENT_SCALE;
+	foc.state.current_pair = CURRENT_PAIR_AB;
+	configure_current_sample_pair(CURRENT_PAIR_AB);
+	set_current(&foc, 10.0f);
+	test_raw[0] = 1010.0f;
+	test_raw[1] = 1015.0f;
+	current_sample_isr(&foc, 0.00005f);
+	assert(get_fault(&foc) == FAULT_MOTOR_OVER_CURRENT);
+	assert(!test_pwm_enabled);
+
+	foc_t failed_foc;
+	test_calibration_allowed = false;
+	assert(!foc_init(&failed_foc, &config));
+	assert(!failed_foc.initialized);
+	set_current(&failed_foc, 10.0f);
+	assert(failed_foc.run_state == RUN_STATE_OFF);
+	assert(!test_pwm_enabled);
+	puts("soulde_foc tests passed");
+	return 0;
+}

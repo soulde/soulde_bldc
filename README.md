@@ -385,11 +385,6 @@ HFI 启动现已拆分为 `PRECHECK → SETTLE → SCAN → RESOLVE_POLARITY →
 - Hall 运行期边沿插值、非法跳变诊断及 observer 接管验证；
 - 相线断线、MOS 异常等更完整的诊断功能。
 
-当前已包含顶层运行状态机、sensorless/HFI 细分启动状态机，以及在线电阻、`Ld/Lq`、磁链、
-Hall table 和 encoder 参数检测。绘图诊断不实现。HFI V2/V4 因为与“低侧分流、仅 V0”的
-硬件边界冲突而明确不实现；
-不能把当前库视为包含所有硬件采样方式的完整 VESC 功能集。
-
 ### 在线电阻、电感、磁链和传感器检测
 
 在线检测只能从 `MOTOR_DISABLED` 请求，各字段可以单独或组合检测：

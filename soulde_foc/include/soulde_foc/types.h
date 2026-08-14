@@ -239,6 +239,11 @@ typedef struct {
 	float detection_flux_measure_time;
 	float detection_flux_min_speed;
 	float detection_max_flux_linkage;
+	float detection_hall_current;
+	float detection_hall_speed;
+	uint16_t detection_hall_rotations;
+	uint16_t detection_hall_min_samples;
+	float detection_hall_timeout;
 } foc_config_t;
 
 typedef struct {
@@ -348,6 +353,9 @@ typedef struct {
 	uint16_t detection_cycles;
 	uint8_t detection_axis;
 	bool detection_step_high;
+	float detection_hall_sin[8];
+	float detection_hall_cos[8];
+	uint16_t detection_hall_samples[8];
 	detection_result_t detection_result;
 	uint16_t sensor_valid_samples;
 	uint8_t hall_state;

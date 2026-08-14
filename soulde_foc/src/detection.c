@@ -6,6 +6,9 @@
 #include <stddef.h>
 #include <string.h>
 
+#define PI 3.14159265359f
+#define TWO_PI 6.28318530718f
+
 static void enter_detection_state(foc_t *foc, detection_state_t state) {
 	foc->manager.detection_state = state;
 	foc->manager.detection_state_time = 0.0f;
@@ -26,7 +29,8 @@ static void fail_detection(foc_t *foc, fault_code_t fault) {
 
 bool request_parameter_detection(foc_t *foc, uint32_t fields) {
 	const uint32_t supported = DETECT_PARAMETER_RESISTANCE |
-			DETECT_PARAMETER_INDUCTANCE | DETECT_PARAMETER_FLUX_LINKAGE;
+			DETECT_PARAMETER_INDUCTANCE | DETECT_PARAMETER_FLUX_LINKAGE |
+			DETECT_PARAMETER_HALL_TABLE;
 	if (foc == NULL || !foc->initialized || foc->fault != FAULT_NONE ||
 			foc->manager.state != MOTOR_DISABLED || fields == 0U ||
 			(fields & ~supported) != 0U) {
@@ -67,6 +71,26 @@ static void begin_flux_detection(foc_t *foc) {
 	foc->state.iq_set = fminf(foc->config.detection_flux_current,
 			foc->state.current_limit);
 	enter_detection_state(foc, DETECT_FLUX_LINKAGE);
+}
+
+static void begin_hall_detection(foc_t *foc) {
+	foc->run_state = RUN_STATE_RUNNING;
+	foc->control_mode = CONTROL_MODE_OPENLOOP;
+	foc->state.openloop_phase = 0.0f;
+	foc->state.openloop_speed = foc->config.detection_hall_speed;
+	foc->state.id_set = 0.0f;
+	foc->state.iq_set = fminf(foc->config.detection_hall_current,
+			foc->state.current_limit);
+	memset(foc->manager.detection_hall_sin, 0,
+			sizeof(foc->manager.detection_hall_sin));
+	memset(foc->manager.detection_hall_cos, 0,
+			sizeof(foc->manager.detection_hall_cos));
+	memset(foc->manager.detection_hall_samples, 0,
+			sizeof(foc->manager.detection_hall_samples));
+	for (uint32_t index = 0U; index < 8U; ++index) {
+		foc->manager.detection_result.hall_table[index] = -1;
+	}
+	enter_detection_state(foc, DETECT_HALL_TABLE);
 }
 
 void cancel_parameter_detection(foc_t *foc) {
@@ -127,8 +151,11 @@ void process_parameter_detection(foc_t *foc, float dt, bool cancel) {
 		} else if ((foc->manager.detection_result.requested_fields &
 				DETECT_PARAMETER_INDUCTANCE) != 0U) {
 			begin_inductance_detection(foc);
-		} else {
+		} else if ((foc->manager.detection_result.requested_fields &
+				DETECT_PARAMETER_FLUX_LINKAGE) != 0U) {
 			begin_flux_detection(foc);
+		} else {
+			begin_hall_detection(foc);
 		}
 		break;
 	}
@@ -163,6 +190,9 @@ void process_parameter_detection(foc_t *foc, float dt, bool cancel) {
 			} else if ((foc->manager.detection_result.requested_fields &
 					DETECT_PARAMETER_FLUX_LINKAGE) != 0U) {
 				begin_flux_detection(foc);
+			} else if ((foc->manager.detection_result.requested_fields &
+					DETECT_PARAMETER_HALL_TABLE) != 0U) {
+				begin_hall_detection(foc);
 			} else {
 				stop_detection_output(foc);
 				enter_detection_state(foc, DETECT_VALIDATE);
@@ -250,6 +280,9 @@ void process_parameter_detection(foc_t *foc, float dt, bool cancel) {
 		if ((foc->manager.detection_result.requested_fields &
 				DETECT_PARAMETER_FLUX_LINKAGE) != 0U) {
 			begin_flux_detection(foc);
+		} else if ((foc->manager.detection_result.requested_fields &
+				DETECT_PARAMETER_HALL_TABLE) != 0U) {
+			begin_hall_detection(foc);
 		} else {
 			enter_detection_state(foc, DETECT_VALIDATE);
 		}
@@ -306,10 +339,63 @@ void process_parameter_detection(foc_t *foc, float dt, bool cancel) {
 				foc->manager.detection_result.valid_fields |=
 						DETECT_PARAMETER_FLUX_LINKAGE;
 				stop_detection_output(foc);
-				enter_detection_state(foc, DETECT_VALIDATE);
+				if ((foc->manager.detection_result.requested_fields &
+						DETECT_PARAMETER_HALL_TABLE) != 0U) {
+					begin_hall_detection(foc);
+				} else {
+					enter_detection_state(foc, DETECT_VALIDATE);
+				}
 			}
 		}
 		break;
+	case DETECT_HALL_TABLE: {
+		uint8_t hall = 0U;
+		if (read_hall_state(&hall) && hall > 0U && hall < 7U) {
+			float phase = foc->state.openloop_phase;
+			foc->manager.detection_hall_sin[hall] += sinf(phase);
+			foc->manager.detection_hall_cos[hall] += cosf(phase);
+			if (foc->manager.detection_hall_samples[hall] < UINT16_MAX) {
+				foc->manager.detection_hall_samples[hall]++;
+			}
+		}
+		float required_time = TWO_PI *
+				(float)foc->config.detection_hall_rotations /
+				foc->config.detection_hall_speed;
+		if (foc->manager.detection_state_time >= required_time) {
+			bool complete = true;
+			bool sector_used[6] = {false, false, false, false, false, false};
+			for (uint32_t state = 1U; state < 7U; ++state) {
+				if (foc->manager.detection_hall_samples[state] <
+						foc->config.detection_hall_min_samples) {
+					complete = false;
+					break;
+				}
+				float angle = atan2f(foc->manager.detection_hall_sin[state],
+						foc->manager.detection_hall_cos[state]);
+				if (angle < 0.0f) {
+					angle += TWO_PI;
+				}
+				uint32_t sector = (uint32_t)lroundf(angle / (PI / 3.0f)) % 6U;
+				if (sector_used[sector]) {
+					complete = false;
+					break;
+				}
+				sector_used[sector] = true;
+				foc->manager.detection_result.hall_table[state] =
+						(int8_t)sector;
+			}
+			if (complete) {
+				foc->manager.detection_result.valid_fields |=
+						DETECT_PARAMETER_HALL_TABLE;
+				stop_detection_output(foc);
+				enter_detection_state(foc, DETECT_VALIDATE);
+			} else if (foc->manager.detection_state_time >=
+					foc->config.detection_hall_timeout) {
+				fail_detection(foc, FAULT_DETECTION_FAILED);
+			}
+		}
+		break;
+	}
 	case DETECT_VALIDATE:
 		if (((foc->manager.detection_result.requested_fields &
 				DETECT_PARAMETER_RESISTANCE) != 0U &&

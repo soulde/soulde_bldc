@@ -95,6 +95,11 @@ typedef struct {
 	float detection_flux_measure_time;
 	float detection_flux_min_speed;
 	float detection_max_flux_linkage;
+	float detection_hall_current;
+	float detection_hall_speed;
+	uint16_t detection_hall_rotations;
+	uint16_t detection_hall_min_samples;
+	float detection_hall_timeout;
 } host_parameters_t;
 
 void host_parameters_default(host_parameters_t *parameters);

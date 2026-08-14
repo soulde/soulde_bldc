@@ -160,6 +160,11 @@ void foc_default_config(foc_config_t *config) {
 	config->detection_flux_measure_time = 0.2f;
 	config->detection_flux_min_speed = 100.0f;
 	config->detection_max_flux_linkage = 1.0f;
+	config->detection_hall_current = 3.0f;
+	config->detection_hall_speed = 50.0f;
+	config->detection_hall_rotations = 2U;
+	config->detection_hall_min_samples = 10U;
+	config->detection_hall_timeout = 5.0f;
 }
 
 bool foc_init(foc_t *foc, const foc_config_t *config) {
@@ -211,7 +216,8 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 		config->detection_flux_speed, config->detection_flux_ramp_time,
 		config->detection_flux_settle_time,
 		config->detection_flux_measure_time, config->detection_flux_min_speed,
-		config->detection_max_flux_linkage
+		config->detection_max_flux_linkage, config->detection_hall_current,
+		config->detection_hall_speed, config->detection_hall_timeout
 	};
 	if (!all_finite(values, sizeof(values) / sizeof(values[0])) ||
 			config->decoupling_mode < DECOUPLING_DISABLED ||
@@ -309,7 +315,15 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 			config->detection_flux_measure_time <= 0.0f ||
 			config->detection_flux_min_speed <= 0.0f ||
 			config->detection_flux_min_speed >= config->detection_flux_speed ||
-			config->detection_max_flux_linkage <= 0.0f) {
+			config->detection_max_flux_linkage <= 0.0f ||
+			config->detection_hall_current <= 0.0f ||
+			config->detection_hall_current > config->max_current ||
+			config->detection_hall_speed <= 0.0f ||
+			config->detection_hall_rotations == 0U ||
+			config->detection_hall_min_samples == 0U ||
+			config->detection_hall_timeout <= 6.28318530718f *
+			(float)config->detection_hall_rotations /
+			config->detection_hall_speed) {
 		return false;
 	}
 

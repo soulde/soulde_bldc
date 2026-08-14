@@ -679,6 +679,41 @@ int main(void) {
 	assert(near(flux_result->motor_flux_linkage,
 			flux_config.motor_flux_linkage));
 
+	foc_config_t hall_detection_config = detection_config;
+	hall_detection_config.detection_hall_speed = 1000.0f;
+	hall_detection_config.detection_hall_rotations = 1U;
+	hall_detection_config.detection_hall_min_samples = 2U;
+	hall_detection_config.detection_hall_timeout = 0.05f;
+	foc_t hall_detection_foc;
+	assert(foc_init(&hall_detection_foc, &hall_detection_config));
+	test_hall_valid = true;
+	assert(request_parameter_detection(&hall_detection_foc,
+			DETECT_PARAMETER_HALL_TABLE));
+	motor_process(&hall_detection_foc, 0.001f);
+	motor_process(&hall_detection_foc, 0.001f);
+	assert(hall_detection_foc.manager.detection_state == DETECT_HALL_TABLE);
+	const uint8_t hall_for_sector[6] = {1U, 5U, 4U, 6U, 2U, 3U};
+	for (uint32_t sample = 0U; sample < 12U; sample++) {
+		uint32_t sector = sample / 2U;
+		test_hall_state = hall_for_sector[sector];
+		hall_detection_foc.state.openloop_phase =
+				(float)sector * 3.14159265359f / 3.0f;
+		motor_process(&hall_detection_foc, 0.001f);
+	}
+	assert(hall_detection_foc.manager.detection_state == DETECT_VALIDATE);
+	motor_process(&hall_detection_foc, 0.001f);
+	motor_process(&hall_detection_foc, 0.001f);
+	const detection_result_t *hall_detection_result =
+			get_parameter_detection_result(&hall_detection_foc);
+	assert(hall_detection_result->success);
+	for (uint32_t sector = 0U; sector < 6U; sector++) {
+		assert(hall_detection_result->hall_table[hall_for_sector[sector]] ==
+				(int8_t)sector);
+	}
+	assert(hall_detection_result->hall_table[0] == -1);
+	assert(hall_detection_result->hall_table[7] == -1);
+	test_hall_valid = false;
+
 	foc_t failed_foc;
 	test_calibration_allowed = false;
 	assert(!foc_init(&failed_foc, &config));

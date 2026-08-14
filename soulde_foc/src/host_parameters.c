@@ -113,6 +113,11 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->detection_flux_measure_time = 0.2f;
 	parameters->detection_flux_min_speed = 100.0f;
 	parameters->detection_max_flux_linkage = 1.0f;
+	parameters->detection_hall_current = 3.0f;
+	parameters->detection_hall_speed = 50.0f;
+	parameters->detection_hall_rotations = 2U;
+	parameters->detection_hall_min_samples = 10U;
+	parameters->detection_hall_timeout = 5.0f;
 }
 
 bool host_parameters_validate(const host_parameters_t *parameters) {
@@ -172,7 +177,10 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 		parameters->detection_flux_settle_time,
 		parameters->detection_flux_measure_time,
 		parameters->detection_flux_min_speed,
-		parameters->detection_max_flux_linkage
+		parameters->detection_max_flux_linkage,
+		parameters->detection_hall_current,
+		parameters->detection_hall_speed,
+		parameters->detection_hall_timeout
 	};
 
 	return all_finite(values, sizeof(values) / sizeof(values[0])) &&
@@ -279,7 +287,15 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->detection_flux_min_speed > 0.0f &&
 			parameters->detection_flux_min_speed <
 			parameters->detection_flux_speed &&
-			parameters->detection_max_flux_linkage > 0.0f;
+			parameters->detection_max_flux_linkage > 0.0f &&
+			parameters->detection_hall_current > 0.0f &&
+			parameters->detection_hall_current <= parameters->max_current &&
+			parameters->detection_hall_speed > 0.0f &&
+			parameters->detection_hall_rotations > 0U &&
+			parameters->detection_hall_min_samples > 0U &&
+			parameters->detection_hall_timeout >
+			6.28318530718f * (float)parameters->detection_hall_rotations /
+			parameters->detection_hall_speed;
 }
 
 bool apply_host_parameters(foc_config_t *config,
@@ -382,6 +398,12 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.detection_flux_min_speed = parameters->detection_flux_min_speed;
 	updated.detection_max_flux_linkage =
 			parameters->detection_max_flux_linkage;
+	updated.detection_hall_current = parameters->detection_hall_current;
+	updated.detection_hall_speed = parameters->detection_hall_speed;
+	updated.detection_hall_rotations = parameters->detection_hall_rotations;
+	updated.detection_hall_min_samples =
+			parameters->detection_hall_min_samples;
+	updated.detection_hall_timeout = parameters->detection_hall_timeout;
 	*config = updated;
 	return true;
 }

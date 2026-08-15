@@ -65,6 +65,7 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->observer_pll_ki = 30000.0f;
 	parameters->sensorless_transition_speed = 1500.0f;
 	parameters->motor_pole_pairs = 7U;
+	parameters->gear_ratio = 1.0f;
 	parameters->encoder_inverted = false;
 	parameters->encoder_electrical_offset = 0.0f;
 	parameters->encoder_index_required = false;
@@ -175,7 +176,8 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 		parameters->motor_resistance, parameters->observer_gain,
 		parameters->observer_pll_kp, parameters->observer_pll_ki,
 		parameters->sensorless_transition_speed,
-		parameters->encoder_electrical_offset, parameters->hfi_voltage,
+		parameters->gear_ratio, parameters->encoder_electrical_offset,
+		parameters->hfi_voltage,
 		parameters->encoder_index_search_current,
 		parameters->encoder_index_search_speed,
 		parameters->encoder_index_search_timeout,
@@ -278,7 +280,7 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->observer_pll_kp >= 0.0f &&
 			parameters->observer_pll_ki >= 0.0f &&
 			parameters->sensorless_transition_speed > 0.0f &&
-			parameters->motor_pole_pairs > 0U &&
+			parameters->motor_pole_pairs > 0U && parameters->gear_ratio > 0.0f &&
 			parameters->encoder_index_search_current > 0.0f &&
 			parameters->encoder_index_search_current <= parameters->max_current &&
 			parameters->encoder_index_search_speed != 0.0f &&
@@ -435,6 +437,7 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.observer_pll_ki = parameters->observer_pll_ki;
 	updated.sensorless_transition_speed = parameters->sensorless_transition_speed;
 	updated.motor_pole_pairs = parameters->motor_pole_pairs;
+	updated.gear_ratio = parameters->gear_ratio;
 	updated.encoder_inverted = parameters->encoder_inverted;
 	updated.encoder_electrical_offset = parameters->encoder_electrical_offset;
 	updated.encoder_index_required = parameters->encoder_index_required;

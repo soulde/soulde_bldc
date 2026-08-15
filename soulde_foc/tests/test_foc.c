@@ -275,6 +275,23 @@ int main(void) {
 	assert(update_rotor_estimation(&estimator_foc, 0.00005f));
 	assert(isfinite(estimator_foc.state.observer_phase));
 
+	foc_t output_foc = {0};
+	foc_default_config(&output_foc.config);
+	output_foc.config.gear_ratio = 10.0f;
+	output_foc.state.electrical_speed = 70.0f;
+	output_foc.state.position = 6.2f;
+	output_foc.state.mechanical_position_valid = true;
+	output_foc.state.iq = 2.0f;
+	update_output_state(&output_foc, 0.001f);
+	assert(near(output_foc.state.output_velocity, 1.0f));
+	assert(near(output_foc.state.output_position, 0.62f));
+	assert(near(output_foc.state.output_torque,
+			1.5f * 7.0f * output_foc.config.motor_flux_linkage * 2.0f * 10.0f));
+	output_foc.state.position = 0.1f;
+	update_output_state(&output_foc, 0.001f);
+	assert(near(output_foc.state.output_position,
+			(6.2f + 0.1f - 6.2f + 6.28318530718f) / 10.0f));
+
 	estimator_foc.config.angle_source = ANGLE_SOURCE_HFI;
 	estimator_foc.manager.state = MOTOR_ENABLED;
 	estimator_foc.manager.hfi_start_state = HFI_START_TRACK;
@@ -297,9 +314,11 @@ int main(void) {
 	parameters.max_current = 30.0f;
 	parameters.mit_position_kp = 0.2f;
 	parameters.mit_velocity_kd = 0.003f;
+	parameters.gear_ratio = 5.0f;
 	assert(apply_host_parameters(&config, &parameters));
 	assert(near(config.mit_position_kp, 0.2f));
 	assert(near(config.mit_velocity_kd, 0.003f));
+	assert(near(config.gear_ratio, 5.0f));
 	parameters.max_duty = 2.0f;
 	assert(!apply_host_parameters(&config, &parameters));
 	assert(near(config.max_duty, 0.95f));

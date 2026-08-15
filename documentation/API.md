@@ -18,6 +18,7 @@ bool apply_host_parameters(foc_config_t *config,
 - `host_parameters_t`：上位机可调和持久化的全部参数。
 - `foc_config_t`：初始化后只读的运行配置。
 - 电流 offset：本次上电运行状态，不持久化。
+- `gear_ratio`：电机轴转速除以输出轴转速，默认 1。
 
 ## 应用控制
 
@@ -55,6 +56,9 @@ bool clear_fault(foc_t *foc);
 ```
 
 `current_sample_isr()` 由 V0 ADC/DMA 完成中断调用；`motor_process()` 由固定周期慢任务调用。
+
+输出轴状态直接从 `foc.state` 读取：`output_position` 为累计 rad，`output_velocity` 为 rad/s，
+`output_torque` 为基于实时 d/q 电流估算的 N·m。减速器按理想刚性、无损模型处理。
 
 ## 在线检测
 
@@ -102,6 +106,7 @@ current_pair_t select_current_pair(const uint32_t duty[3]);
 void track_current_offsets(foc_t *foc, float dt);
 bool update_rotor_estimation(foc_t *foc, float dt);
 void update_current_reference(foc_t *foc, float dt);
+void update_output_state(foc_t *foc, float dt);
 void limit_current_targets(foc_t *foc);
 void control_current(foc_t *foc, float dt);
 void reconstruct_phase_voltage(foc_t *foc, float dt);

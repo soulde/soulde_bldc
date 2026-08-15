@@ -15,6 +15,7 @@ add_library(soulde_foc STATIC
 	src/modulation.c
 	src/motor_state.c
 	src/outer_control.c
+	src/output_state.c
 	src/platform.c
 	src/protection.c
 	src/rotor_estimation.c

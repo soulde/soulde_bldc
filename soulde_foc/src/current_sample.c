@@ -167,6 +167,7 @@ void current_sample_isr(foc_t *foc, float dt) {
 	}
 	limit_current_targets(foc);
 	control_current(foc, dt);
+	update_output_state(foc, dt);
 	apply_hfi_injection(foc);
 	reconstruct_phase_voltage(foc, dt);
 	if (foc->fault != FAULT_NONE) {

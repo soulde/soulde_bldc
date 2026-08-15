@@ -35,6 +35,7 @@ static void enter_state(foc_t *foc, motor_state_t state) {
 	foc->manager.state = state;
 	foc->manager.state_time = 0.0f;
 	if (state == MOTOR_DISABLED) {
+		foc->state.output_torque = 0.0f;
 		foc->manager.offset_tracking_initialized = false;
 		foc->manager.offset_tracking_time = 0.0f;
 	}

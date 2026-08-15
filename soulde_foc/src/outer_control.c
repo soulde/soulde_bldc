@@ -62,9 +62,11 @@ void update_outer_control(foc_t *foc, float dt) {
 	case CONTROL_MODE_POSITION:
 		state->position = read_position();
 		if (!isfinite(state->position)) {
+			state->mechanical_position_valid = false;
 			trigger_fault(foc, FAULT_INVALID_MEASUREMENT);
 			return;
 		}
+		state->mechanical_position_valid = true;
 		error = wrapped_error(state->position_set, state->position);
 		integral_limit = config->position_integral_max;
 		state->position_integral = clamp_abs(state->position_integral +
@@ -79,9 +81,11 @@ void update_outer_control(foc_t *foc, float dt) {
 	case CONTROL_MODE_MIT: {
 		state->position = read_position();
 		if (!isfinite(state->position)) {
+			state->mechanical_position_valid = false;
 			trigger_fault(foc, FAULT_INVALID_MEASUREMENT);
 			return;
 		}
+		state->mechanical_position_valid = true;
 		float position_error = wrapped_error(state->mit_position_set,
 				state->position);
 		float mechanical_velocity = state->electrical_speed /

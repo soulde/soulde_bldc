@@ -112,6 +112,7 @@ void foc_default_config(foc_config_t *config) {
 	config->observer_pll_ki = 30000.0f;
 	config->sensorless_transition_speed = 1500.0f;
 	config->motor_pole_pairs = 7U;
+	config->gear_ratio = 1.0f;
 	config->encoder_inverted = false;
 	config->encoder_electrical_offset = 0.0f;
 	config->encoder_index_required = false;
@@ -225,7 +226,8 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 		config->mit_velocity_kd, config->motor_resistance,
 		config->observer_gain, config->observer_pll_kp,
 		config->observer_pll_ki, config->sensorless_transition_speed,
-		config->encoder_electrical_offset, config->hfi_voltage,
+		config->gear_ratio, config->encoder_electrical_offset,
+		config->hfi_voltage,
 		config->encoder_index_search_current,
 		config->encoder_index_search_speed,
 		config->encoder_index_search_timeout, config->encoder_loss_timeout,
@@ -308,7 +310,7 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 			config->observer_type > OBSERVER_MXV_LAMBDA_COMP_LIN ||
 			config->observer_pll_ki < 0.0f ||
 			config->sensorless_transition_speed <= 0.0f ||
-			config->motor_pole_pairs == 0U ||
+			config->motor_pole_pairs == 0U || config->gear_ratio <= 0.0f ||
 			config->encoder_index_search_current <= 0.0f ||
 			config->encoder_index_search_current > config->max_current ||
 			config->encoder_index_search_speed == 0.0f ||

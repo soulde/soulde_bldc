@@ -15,8 +15,9 @@ PWM V0 → 双 ADC/DMA → current_sample_isr(foc, dt)
   6. 速度/位置/MIT 外环生成 torque_command，再换算 iq_command
   7. MTPA、弱磁、制动方向和电流圆限幅
   8. control_current()：Park、PI、解耦、电压限幅、逆 Park、SVM
-  9. HFI 注入，PWM 电压重建和死区补偿
- 10. write_pwm_duty()，为下一周期选择并配置 ADC 相对
+  9. 更新输出轴累计位置、速度和实时估算力矩
+ 10. HFI 注入，PWM 电压重建和死区补偿
+ 11. write_pwm_duty()，为下一周期选择并配置 ADC 采样相组合
 ```
 
 ## 采样与相电流重构
@@ -50,6 +51,18 @@ Iq_command = torque_command / Kt
 
 MIT 力矩为 `Kp·position_error + Kd·velocity_error + feedforward_torque`。位置与速度均为机械量，
 位置误差按最短圆周计算。
+
+## 输出轴状态
+
+`gear_ratio = motor_speed / output_speed`。输出速度由电角速度除以极对数和减速比得到。Encoder
+机械角按跨圈最短增量展开；无机械角反馈时对输出速度积分。实时输出力矩估算为：
+
+```text
+motor_torque = 1.5·pole_pairs·[flux·Iq + (Ld-Lq)·Id·Iq]
+output_torque = motor_torque·gear_ratio
+```
+
+模型不包含传动效率、回差和弹性。
 
 ## d/q 电流 PI
 

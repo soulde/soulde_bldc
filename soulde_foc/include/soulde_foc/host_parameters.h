@@ -48,6 +48,7 @@ typedef struct {
 	float observer_pll_ki;
 	float sensorless_transition_speed;
 	uint16_t motor_pole_pairs;
+	float gear_ratio;
 	bool encoder_inverted;
 	float encoder_electrical_offset;
 	bool encoder_index_required;

@@ -32,6 +32,7 @@ soulde_foc/soulde_foc/
 │   ├── current_control.h     d/q PI、解耦和限幅
 │   ├── current_reference.h   MTPA 和弱磁电流参考
 │   ├── outer_control.h       速度、位置和开环目标生成
+│   ├── output_state.h        输出轴位置、速度和力矩维护
 │   ├── rotor_estimation.h    observer、传感器融合和 HFI
 │   ├── host_parameters.h     上位机可调参数和配置映射
 │   ├── modulation.h          SVM 和 PWM 比较值
@@ -49,6 +50,7 @@ soulde_foc/soulde_foc/
     ├── current_control.c
     ├── current_reference.c
     ├── outer_control.c
+    ├── output_state.c
     ├── rotor_estimation.c
     ├── host_parameters.c
     ├── modulation.c
@@ -94,6 +96,17 @@ PWM period 属于板级编译配置。它们都不在 `host_parameters_t` 中，
 `foc_config_t` 在 `foc_init()` 前完成写入和一次性校验，电流 ISR 只读配置，不做逐周期重复
 校验。运行中需要临时降低电流时，`set_runtime_current_limit()` 修改的是
 `foc.state.current_limit`，不会改写 `foc.config.max_current`，且不能超过配置上限。
+
+`gear_ratio` 定义为“电机轴转速 / 输出轴转速”，必须大于零，默认 1。运行时维护：
+
+```text
+foc.state.output_position  输出轴累计位置，rad
+foc.state.output_velocity  输出轴速度，rad/s
+foc.state.output_torque    输出轴估算电磁力矩，N·m
+```
+
+Encoder 机械角有效时按最短圆周增量展开累计位置；没有机械位置反馈时按输出速度积分。输出力矩
+由实时 `Id/Iq`、磁链和 `Ld/Lq` 估算，再乘理想减速比；当前不建模齿轮效率、回差或弹性。
 
 持久化时保存和恢复整个 `host_parameters_t`，不要保存 `foc.state`，也不要用运行命令代替配置：
 

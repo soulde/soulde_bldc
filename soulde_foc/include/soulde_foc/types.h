@@ -200,6 +200,7 @@ typedef struct {
 	float observer_pll_ki;
 	float sensorless_transition_speed;
 	uint16_t motor_pole_pairs;
+	float gear_ratio;
 	bool encoder_inverted;
 	float encoder_electrical_offset;
 	bool encoder_index_required;
@@ -317,6 +318,13 @@ typedef struct {
 	float electrical_speed;
 	float speed_set;
 	float position;
+	bool mechanical_position_valid;
+	bool mechanical_position_initialized;
+	float mechanical_position_previous;
+	float mechanical_position_accumulated;
+	float output_position;
+	float output_velocity;
+	float output_torque;
 	float position_set;
 	float mit_position_set;
 	float mit_velocity_set;

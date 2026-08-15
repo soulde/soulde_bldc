@@ -186,6 +186,7 @@ static bool update_encoder_phase(foc_t *foc, float dt, float *phase) {
 			read_encoder_index_found();
 	foc->state.encoder_index_found = index_found;
 	if (!isfinite(mechanical) || !index_found) {
+		foc->state.mechanical_position_valid = false;
 		foc->state.sensor_invalid_time += dt;
 		if (foc->state.sensor_observer_ready && observer_signal_valid(foc)) {
 			foc->state.sensor_observer_active = true;
@@ -201,6 +202,8 @@ static bool update_encoder_phase(foc_t *foc, float dt, float *phase) {
 	}
 
 	foc->state.sensor_invalid_time = 0.0f;
+	foc->state.position = mechanical;
+	foc->state.mechanical_position_valid = true;
 	if (foc->config.encoder_inverted) {
 		mechanical = -mechanical;
 	}

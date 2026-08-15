@@ -17,6 +17,7 @@ void trigger_fault(foc_t *foc, fault_code_t fault) {
 	foc->control_mode = CONTROL_MODE_NONE;
 	foc->state.id_set = 0.0f;
 	foc->state.iq_set = 0.0f;
+	foc->state.output_torque = 0.0f;
 	uint32_t zero_duty[3] = {0U, 0U, 0U};
 	write_pwm_duty(zero_duty, PWM_PERIOD_TICKS);
 	set_pwm_enabled(false);

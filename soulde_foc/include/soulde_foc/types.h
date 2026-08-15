@@ -4,6 +4,26 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#define ENCODER_CORRECTION_TABLE_SIZE 64U
+
+typedef struct {
+	bool calibrated;
+	bool inverted;
+	float offset;
+	float correction[ENCODER_CORRECTION_TABLE_SIZE];
+} encoder_calibration_t;
+
+typedef struct {
+	bool enabled;
+	uint16_t rotor_teeth;
+	uint16_t vernier_teeth;
+	float reduction_ratio;
+	float phase_error_limit;
+	float ambiguity_margin;
+	encoder_calibration_t encoder_a;
+	encoder_calibration_t encoder_b;
+} dual_encoder_config_t;
+
 typedef enum {
 	DECOUPLING_DISABLED = 0,
 	DECOUPLING_CROSS,
@@ -201,6 +221,7 @@ typedef struct {
 	float sensorless_transition_speed;
 	uint16_t motor_pole_pairs;
 	float gear_ratio;
+	dual_encoder_config_t dual_encoder;
 	bool encoder_inverted;
 	float encoder_electrical_offset;
 	bool encoder_index_required;

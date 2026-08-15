@@ -66,6 +66,12 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->sensorless_transition_speed = 1500.0f;
 	parameters->motor_pole_pairs = 7U;
 	parameters->gear_ratio = 1.0f;
+	memset(&parameters->dual_encoder, 0, sizeof(parameters->dual_encoder));
+	parameters->dual_encoder.rotor_teeth = 47U;
+	parameters->dual_encoder.vernier_teeth = 48U;
+	parameters->dual_encoder.reduction_ratio = 1.0f;
+	parameters->dual_encoder.phase_error_limit = 0.03f;
+	parameters->dual_encoder.ambiguity_margin = 0.03f;
 	parameters->encoder_inverted = false;
 	parameters->encoder_electrical_offset = 0.0f;
 	parameters->encoder_index_required = false;
@@ -438,6 +444,7 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.sensorless_transition_speed = parameters->sensorless_transition_speed;
 	updated.motor_pole_pairs = parameters->motor_pole_pairs;
 	updated.gear_ratio = parameters->gear_ratio;
+	updated.dual_encoder = parameters->dual_encoder;
 	updated.encoder_inverted = parameters->encoder_inverted;
 	updated.encoder_electrical_offset = parameters->encoder_electrical_offset;
 	updated.encoder_index_required = parameters->encoder_index_required;

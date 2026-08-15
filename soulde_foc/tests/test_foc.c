@@ -1,6 +1,7 @@
 #include "soulde_foc/foc.h"
 #include "soulde_foc/app.h"
 #include "soulde_foc/platform.h"
+#include "soulde_foc/encoder.h"
 
 #include <assert.h>
 #include <math.h>
@@ -8,11 +9,14 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#define TWO_PI 6.28318530718f
+
 static float test_raw[2];
 static float test_bus_voltage;
 static float test_phase;
 static float test_speed;
 static float test_position;
+static float test_secondary_position;
 static uint32_t test_duty[3];
 static uint32_t test_pwm_period;
 static bool test_pwm_enabled;
@@ -80,6 +84,10 @@ float read_electrical_speed(void) {
 
 float read_position(void) {
 	return test_position;
+}
+
+float read_secondary_position(void) {
+	return test_secondary_position;
 }
 
 bool read_encoder_index_found(void) {
@@ -151,6 +159,32 @@ static void process_stop(foc_t *foc) {
 }
 
 int main(void) {
+	encoder_calibration_t calibration = {0};
+	calibration.calibrated = true;
+	calibration.correction[0] = 0.1f;
+	calibration.correction[1] = 0.2f;
+	assert(near(correct_encoder_position(&calibration, 0.0f), 0.1f));
+	assert(near(correct_encoder_position(&calibration,
+			TWO_PI / (2.0f * ENCODER_CORRECTION_TABLE_SIZE)), 0.15f +
+			TWO_PI / (2.0f * ENCODER_CORRECTION_TABLE_SIZE)));
+
+	dual_encoder_config_t dual = {0};
+	dual.enabled = true;
+	dual.rotor_teeth = 47U;
+	dual.vernier_teeth = 48U;
+	dual.reduction_ratio = 16.0f;
+	dual.phase_error_limit = 0.02f;
+	dual.ambiguity_margin = 0.05f;
+	float absolute_position = 0.0f;
+	float input_position = 10.25f * TWO_PI;
+	float encoder_a = fmodf(input_position, TWO_PI);
+	float encoder_b = fmodf(input_position * 47.0f / 48.0f, TWO_PI);
+	assert(decode_absolute_position(&dual, encoder_a, encoder_b,
+			&absolute_position));
+	assert(near(absolute_position, input_position));
+	assert(!decode_absolute_position(&dual, encoder_a, encoder_b + 0.04f,
+			&absolute_position));
+
 	uint32_t pair_duty[3] = {900U, 700U, 100U};
 	assert(select_current_pair(pair_duty) == CURRENT_PAIR_AB);
 	pair_duty[0] = 100U;
@@ -315,10 +349,44 @@ int main(void) {
 	parameters.mit_position_kp = 0.2f;
 	parameters.mit_velocity_kd = 0.003f;
 	parameters.gear_ratio = 5.0f;
+	parameters.dual_encoder.enabled = true;
+	parameters.dual_encoder.rotor_teeth = 47U;
+	parameters.dual_encoder.vernier_teeth = 48U;
+	parameters.dual_encoder.reduction_ratio = 16.0f;
+	parameters.dual_encoder.encoder_a.calibrated = true;
+	parameters.dual_encoder.encoder_a.correction[3] = 0.03f;
 	assert(apply_host_parameters(&config, &parameters));
 	assert(near(config.mit_position_kp, 0.2f));
 	assert(near(config.mit_velocity_kd, 0.003f));
 	assert(near(config.gear_ratio, 5.0f));
+	assert(config.dual_encoder.enabled);
+	assert(config.dual_encoder.rotor_teeth == 47U);
+	assert(config.dual_encoder.vernier_teeth == 48U);
+	assert(near(config.dual_encoder.reduction_ratio, 16.0f));
+	assert(config.dual_encoder.encoder_a.calibrated);
+	assert(near(config.dual_encoder.encoder_a.correction[3], 0.03f));
+
+	foc_config_t startup_config;
+	foc_default_config(&startup_config);
+	startup_config.angle_source = ANGLE_SOURCE_ENCODER;
+	startup_config.gear_ratio = 16.0f;
+	startup_config.dual_encoder = dual;
+	test_position = encoder_a;
+	test_secondary_position = encoder_b;
+	foc_t startup_foc;
+	assert(foc_init(&startup_foc, &startup_config));
+	assert(startup_foc.state.mechanical_position_initialized);
+	assert(near(startup_foc.state.mechanical_position_accumulated,
+			input_position));
+	assert(near(startup_foc.state.mechanical_position_previous, encoder_a));
+	test_position = encoder_a + 0.1f;
+	assert(update_rotor_estimation(&startup_foc, 0.001f));
+	update_output_state(&startup_foc, 0.001f);
+	assert(near(startup_foc.state.mechanical_position_accumulated,
+			input_position + 0.1f));
+	assert(near(startup_foc.state.output_position,
+			(input_position + 0.1f) / 16.0f));
+	config.dual_encoder.enabled = false;
 	parameters.max_duty = 2.0f;
 	assert(!apply_host_parameters(&config, &parameters));
 	assert(near(config.max_duty, 0.95f));

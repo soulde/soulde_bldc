@@ -125,6 +125,7 @@ typedef enum {
 	CONTROL_MODE_BRAKE,
 	CONTROL_MODE_SPEED,
 	CONTROL_MODE_POSITION,
+	CONTROL_MODE_MIT,
 	CONTROL_MODE_HANDBRAKE,
 	CONTROL_MODE_OPENLOOP,
 	CONTROL_MODE_OPENLOOP_PHASE
@@ -189,6 +190,8 @@ typedef struct {
 	float position_ki;
 	float position_kd;
 	float position_integral_max;
+	float mit_position_kp;
+	float mit_velocity_kd;
 	angle_source_t angle_source;
 	float motor_resistance;
 	float observer_gain;
@@ -290,6 +293,7 @@ typedef struct {
 	float phase_cos;
 	float id_command;
 	float iq_command;
+	float torque_command;
 	float id_set;
 	float iq_set;
 	float id;
@@ -314,6 +318,9 @@ typedef struct {
 	float speed_set;
 	float position;
 	float position_set;
+	float mit_position_set;
+	float mit_velocity_set;
+	float mit_feedforward_torque;
 	float speed_integral;
 	float position_integral;
 	float position_error_previous;

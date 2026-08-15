@@ -26,6 +26,8 @@ void set_current(foc_t *foc, float current);
 void set_brake_current(foc_t *foc, float current);
 void set_speed(foc_t *foc, float electrical_speed);
 void set_position(foc_t *foc, float position);
+void set_mit_control(foc_t *foc, float position, float velocity,
+		float feedforward_torque);
 void set_handbrake_current(foc_t *foc, float current);
 void set_openloop_current(foc_t *foc, float current, float electrical_speed);
 void set_openloop_phase(foc_t *foc, float current, float electrical_phase);
@@ -34,7 +36,9 @@ void stop_motor(foc_t *foc);
 void set_runtime_current_limit(foc_t *foc, float max_current);
 ```
 
-电流单位 A，角度单位 rad，电角速度单位 rad/s。运行时电流上限不能超过配置上限。手刹是固定
+电流单位 A，角度单位 rad，速度模式使用电角速度 rad/s。MIT 的位置、速度、前馈分别使用
+机械 rad、机械 rad/s 和 N·m。速度、位置和 MIT 外环统一输出机械力矩，再由磁链和极对数换算
+为 `Iq`。运行时电流上限不能超过配置上限。手刹是固定
 定子电流矢量，不是三个下 MOS 常开。库不提供 duty 控制。
 
 ## 周期入口与状态

@@ -304,20 +304,26 @@ set_current(&motor_foc, current_a);
 set_brake_current(&motor_foc, current_a);
 set_speed(&motor_foc, electrical_rad_per_second);
 set_position(&motor_foc, mechanical_position_rad);
+set_mit_control(&motor_foc, mechanical_position_rad,
+		mechanical_velocity_rad_per_second, feedforward_torque_nm);
 set_handbrake_current(&motor_foc, current_a);
 set_openloop_current(&motor_foc, current_a, electrical_rad_per_second);
 set_openloop_phase(&motor_foc, current_a, electrical_phase_rad);
 ```
 
-- 速度模式使用电角速度 PI 生成 `Iq`；external 模式反馈来自 `read_electrical_speed()`，其他
+- 速度模式使用电角速度 PI 生成力矩；external 模式反馈来自 `read_electrical_speed()`，其他
   角度源使用库内 PLL/估算速度；
-- 位置模式使用最短圆周误差的机械位置 PID 生成 `Iq`，反馈来自 weak
+- 位置模式使用最短圆周误差的机械位置 PID 生成力矩，反馈来自 weak
   `read_position()`；
+- MIT 模式使用机械位置和机械速度误差的 `Kp/Kd` 加前馈转矩，适合高频刷新阻抗控制目标；
 - 手刹模式强制电角度为 0，以电流环和 SVM 产生固定定子电流矢量，不是三相下管常开；
 - 旋转开环模式按指定电角速度积分电角度；固定相位开环模式直接使用指定电角度；
 - 手刹和开环模式不使用电机模型解耦，其他闭环模式保持配置的解耦策略。
 
-速度 PI 和位置 PID 参数全部位于 `host_parameters_t`。默认值只是可编译、可测试的起点，必须
+速度、位置和 MIT 外环统一输出机械力矩，再按
+`Kt = 1.5 * motor_pole_pairs * motor_flux_linkage` 换算为 `Iq`。因此 `speed_kp/ki`、位置
+`kp/ki/kd`、MIT `kp/kd` 和两个积分上限均使用力矩相关单位，不是安培增益。参数全部位于
+`host_parameters_t`。默认值只是可编译、可测试的起点，必须
 根据电机、负载、传感器周期和电流环带宽重新整定。`release_motor()` 会退出外环并把电流目标
 置零但保持功率级运行；`stop_motor()` 发出停止请求，由周期调用的 `motor_process()` 将目标
 电流斜坡降零，确认实际电流低于阈值并等待 `current_off_delay` 后关闭 PWM。
@@ -370,7 +376,7 @@ cmake --build build
 
 ## 当前范围
 
-已实现电流、制动、速度、位置、手刹、旋转开环和固定相位开环模式，以及全部 7 种 VESC
+已实现电流、制动、速度、位置、MIT、手刹、旋转开环和固定相位开环模式，以及全部 7 种 VESC
 observer 核心算法、PLL、encoder/Hall 与 observer 融合和低侧 V0 采样适用的 HFI V3/V5。
 
 HFI 支持 8/16/32 方向响应扫描、一/二次谐波角度估算、六矢量、d 轴单脉冲和双脉冲极性

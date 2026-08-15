@@ -40,7 +40,8 @@ void control_current(foc_t *foc, float dt) {
 	bool use_decoupling = foc->control_mode == CONTROL_MODE_CURRENT ||
 			foc->control_mode == CONTROL_MODE_BRAKE ||
 			foc->control_mode == CONTROL_MODE_SPEED ||
-			foc->control_mode == CONTROL_MODE_POSITION;
+			foc->control_mode == CONTROL_MODE_POSITION ||
+			foc->control_mode == CONTROL_MODE_MIT;
 	if (use_decoupling && (config->decoupling_mode == DECOUPLING_CROSS ||
 				config->decoupling_mode == DECOUPLING_CROSS_BEMF)) {
 		state->vd -= state->iq * state->electrical_speed * config->motor_lq;

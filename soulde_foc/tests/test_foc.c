@@ -295,7 +295,11 @@ int main(void) {
 	parameters.current_kp = 0.1f;
 	parameters.current_ki = 10.0f;
 	parameters.max_current = 30.0f;
+	parameters.mit_position_kp = 0.2f;
+	parameters.mit_velocity_kd = 0.003f;
 	assert(apply_host_parameters(&config, &parameters));
+	assert(near(config.mit_position_kp, 0.2f));
+	assert(near(config.mit_velocity_kd, 0.003f));
 	parameters.max_duty = 2.0f;
 	assert(!apply_host_parameters(&config, &parameters));
 	assert(near(config.max_duty, 0.95f));
@@ -458,6 +462,20 @@ int main(void) {
 	current_sample_isr(&foc, 0.00005f);
 	assert(foc.control_mode == CONTROL_MODE_POSITION);
 	assert(near(foc.state.iq_set, 5.0f));
+
+	float test_torque_constant = 1.5f * (float)foc.config.motor_pole_pairs *
+			foc.config.motor_flux_linkage;
+	set_mit_control(&foc, 0.5f, 12.0f, test_torque_constant);
+	foc.state.current_pair = CURRENT_PAIR_AB;
+	test_position = 0.0f;
+	test_speed = 70.0f;
+	current_sample_isr(&foc, 0.00005f);
+	assert(foc.control_mode == CONTROL_MODE_MIT);
+	float expected_mit_current = (foc.config.mit_position_kp * 0.5f +
+			foc.config.mit_velocity_kd * 2.0f + test_torque_constant) /
+			test_torque_constant;
+	assert(near(foc.state.iq_set, expected_mit_current));
+	assert(near(foc.state.mit_feedforward_torque, test_torque_constant));
 
 	set_handbrake_current(&foc, 4.0f);
 	foc.state.current_pair = CURRENT_PAIR_AB;

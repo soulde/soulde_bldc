@@ -21,6 +21,7 @@ static bool can_start(const foc_t *foc) {
 }
 
 static void reset_outer_control(foc_t *foc) {
+	foc->state.torque_command = 0.0f;
 	foc->state.speed_integral = 0.0f;
 	foc->state.position_integral = 0.0f;
 	foc->state.position_error_previous = 0.0f;
@@ -57,7 +58,7 @@ void set_brake_current(foc_t *foc, float current) {
 }
 
 void set_speed(foc_t *foc, float electrical_speed) {
-	if (!can_start(foc)) {
+	if (!can_start(foc) || foc->config.motor_flux_linkage <= 0.0f) {
 		return;
 	}
 	if (foc->control_mode != CONTROL_MODE_SPEED) {
@@ -73,7 +74,7 @@ void set_speed(foc_t *foc, float electrical_speed) {
 }
 
 void set_position(foc_t *foc, float position) {
-	if (!can_start(foc)) {
+	if (!can_start(foc) || foc->config.motor_flux_linkage <= 0.0f) {
 		return;
 	}
 	if (foc->control_mode != CONTROL_MODE_POSITION) {
@@ -85,6 +86,25 @@ void set_position(foc_t *foc, float position) {
 	foc->state.id_set = 0.0f;
 	foc->state.iq_set = 0.0f;
 	foc->state.position_set = position;
+	enable_motor(foc);
+}
+
+void set_mit_control(foc_t *foc, float position, float velocity,
+		float feedforward_torque) {
+	if (!can_start(foc) || foc->config.motor_flux_linkage <= 0.0f) {
+		return;
+	}
+	if (foc->control_mode != CONTROL_MODE_MIT) {
+		reset_outer_control(foc);
+	}
+	foc->control_mode = CONTROL_MODE_MIT;
+	foc->state.id_command = 0.0f;
+	foc->state.iq_command = 0.0f;
+	foc->state.id_set = 0.0f;
+	foc->state.iq_set = 0.0f;
+	foc->state.mit_position_set = position;
+	foc->state.mit_velocity_set = velocity;
+	foc->state.mit_feedforward_torque = feedforward_torque;
 	enable_motor(foc);
 }
 

@@ -38,6 +38,8 @@ typedef struct {
 	float position_ki;
 	float position_kd;
 	float position_integral_max;
+	float mit_position_kp;
+	float mit_velocity_kd;
 	angle_source_t angle_source;
 	float motor_resistance;
 	float observer_gain;

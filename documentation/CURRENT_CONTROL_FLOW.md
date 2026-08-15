@@ -12,7 +12,7 @@ PWM V0 → 双 ADC/DMA → current_sample_isr(foc, dt)
   3. Clarke：Ia/Ib → Ialpha/Ibeta
   4. read_bus_voltage()，检查欠压/过压/相过流
   5. observer、Encoder/Hall 或 HFI 更新电角度
-  6. 速度/位置外环生成 iq_command
+  6. 速度/位置/MIT 外环生成 torque_command，再换算 iq_command
   7. MTPA、弱磁、制动方向和电流圆限幅
   8. control_current()：Park、PI、解耦、电压限幅、逆 Park、SVM
   9. HFI 注入，PWM 电压重建和死区补偿
@@ -40,6 +40,16 @@ CURRENT_SCALE = (V_REG / ADC_MAX_VALUE) /
 MTPA 支持目标 `Iq` 和实测滤波 `Iq` 两种参考，并在生成 `Id` 后缩减 `Iq`，保持原命令电流
 矢量幅值。弱磁按滤波占空比从起始 duty 到 `max_duty` 线性映射负 `Id`，支持斜坡、`Iq` 误差
 回退和 q 轴补偿。最后执行 d 轴优先的电流圆限制。
+
+速度、位置和 MIT 外环的统一控制量是机械力矩：
+
+```text
+Kt = 1.5·pole_pairs·flux_linkage
+Iq_command = torque_command / Kt
+```
+
+MIT 力矩为 `Kp·position_error + Kd·velocity_error + feedforward_torque`。位置与速度均为机械量，
+位置误差按最短圆周计算。
 
 ## d/q 电流 PI
 

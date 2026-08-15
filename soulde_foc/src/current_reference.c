@@ -19,7 +19,8 @@ static bool current_reference_active(const foc_t *foc) {
 			(foc->control_mode == CONTROL_MODE_CURRENT ||
 			foc->control_mode == CONTROL_MODE_BRAKE ||
 			foc->control_mode == CONTROL_MODE_SPEED ||
-			foc->control_mode == CONTROL_MODE_POSITION);
+			foc->control_mode == CONTROL_MODE_POSITION ||
+			foc->control_mode == CONTROL_MODE_MIT);
 }
 
 static void apply_mtpa(foc_t *foc) {

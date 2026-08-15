@@ -104,3 +104,6 @@ PRECHECK → RESISTANCE → INDUCTANCE → SALIENCY → FLUX_LINKAGE
 
 状态机不包含 duty 控制、母线电流保护、相电压 ADC、相分流/V7、HFI V2/V4、相线断线诊断、
 MOS/门驱诊断、BLDC 六步换相或有刷电机控制。
+
+`MOTOR_ENABLED` 支持电流、制动、速度、位置、MIT、手刹、旋转开环和固定相位开环模式。速度、
+位置与 MIT 外环统一生成机械力矩，再换算为 q 轴电流目标。

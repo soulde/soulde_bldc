@@ -48,13 +48,15 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->min_bus_voltage = 8.0f;
 	parameters->max_bus_voltage = 57.0f;
 	parameters->absolute_max_motor_current = 130.0f;
-	parameters->speed_kp = 0.005f;
-	parameters->speed_ki = 0.01f;
-	parameters->speed_integral_max = 60.0f;
-	parameters->position_kp = 10.0f;
+	parameters->speed_kp = 0.000128625f;
+	parameters->speed_ki = 0.00025725f;
+	parameters->speed_integral_max = 1.5435f;
+	parameters->position_kp = 0.25725f;
 	parameters->position_ki = 0.0f;
-	parameters->position_kd = 0.1f;
-	parameters->position_integral_max = 60.0f;
+	parameters->position_kd = 0.0025725f;
+	parameters->position_integral_max = 1.5435f;
+	parameters->mit_position_kp = 0.1f;
+	parameters->mit_velocity_kd = 0.002f;
 	parameters->angle_source = ANGLE_SOURCE_EXTERNAL;
 	parameters->motor_resistance = 0.015f;
 	parameters->observer_gain = 9.0e7f;
@@ -169,6 +171,7 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 		parameters->speed_ki, parameters->speed_integral_max,
 		parameters->position_kp, parameters->position_ki,
 		parameters->position_kd, parameters->position_integral_max,
+		parameters->mit_position_kp, parameters->mit_velocity_kd,
 		parameters->motor_resistance, parameters->observer_gain,
 		parameters->observer_pll_kp, parameters->observer_pll_ki,
 		parameters->sensorless_transition_speed,
@@ -259,6 +262,8 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->position_kp >= 0.0f && parameters->position_ki >= 0.0f &&
 			parameters->position_kd >= 0.0f &&
 			parameters->position_integral_max >= 0.0f &&
+			parameters->mit_position_kp >= 0.0f &&
+			parameters->mit_velocity_kd >= 0.0f &&
 			parameters->angle_source >= ANGLE_SOURCE_EXTERNAL &&
 			parameters->angle_source <= ANGLE_SOURCE_HFI &&
 			(parameters->angle_source == ANGLE_SOURCE_EXTERNAL ||
@@ -420,6 +425,8 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.position_ki = parameters->position_ki;
 	updated.position_kd = parameters->position_kd;
 	updated.position_integral_max = parameters->position_integral_max;
+	updated.mit_position_kp = parameters->mit_position_kp;
+	updated.mit_velocity_kd = parameters->mit_velocity_kd;
 	updated.angle_source = parameters->angle_source;
 	updated.motor_resistance = parameters->motor_resistance;
 	updated.observer_gain = parameters->observer_gain;

@@ -95,13 +95,15 @@ void foc_default_config(foc_config_t *config) {
 	config->min_bus_voltage = 8.0f;
 	config->max_bus_voltage = 57.0f;
 	config->absolute_max_motor_current = 130.0f;
-	config->speed_kp = 0.005f;
-	config->speed_ki = 0.01f;
-	config->speed_integral_max = 60.0f;
-	config->position_kp = 10.0f;
+	config->speed_kp = 0.000128625f;
+	config->speed_ki = 0.00025725f;
+	config->speed_integral_max = 1.5435f;
+	config->position_kp = 0.25725f;
 	config->position_ki = 0.0f;
-	config->position_kd = 0.1f;
-	config->position_integral_max = 60.0f;
+	config->position_kd = 0.0025725f;
+	config->position_integral_max = 1.5435f;
+	config->mit_position_kp = 0.1f;
+	config->mit_velocity_kd = 0.002f;
 	config->angle_source = ANGLE_SOURCE_EXTERNAL;
 	config->motor_resistance = 0.015f;
 	config->observer_gain = 9.0e7f;
@@ -219,7 +221,8 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 		config->max_bus_voltage, config->absolute_max_motor_current,
 		config->speed_kp, config->speed_ki, config->speed_integral_max,
 		config->position_kp, config->position_ki, config->position_kd,
-		config->position_integral_max, config->motor_resistance,
+		config->position_integral_max, config->mit_position_kp,
+		config->mit_velocity_kd, config->motor_resistance,
 		config->observer_gain, config->observer_pll_kp,
 		config->observer_pll_ki, config->sensorless_transition_speed,
 		config->encoder_electrical_offset, config->hfi_voltage,
@@ -290,6 +293,8 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 			config->speed_integral_max < 0.0f || config->position_kp < 0.0f ||
 			config->position_ki < 0.0f || config->position_kd < 0.0f ||
 			config->position_integral_max < 0.0f ||
+			config->mit_position_kp < 0.0f ||
+			config->mit_velocity_kd < 0.0f ||
 			config->angle_source < ANGLE_SOURCE_EXTERNAL ||
 			config->angle_source > ANGLE_SOURCE_HFI ||
 			(config->angle_source != ANGLE_SOURCE_EXTERNAL &&

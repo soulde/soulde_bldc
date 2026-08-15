@@ -116,7 +116,6 @@ void foc_default_config(foc_config_t *config) {
 	config->gear_ratio = 1.0f;
 	config->dual_encoder.rotor_teeth = 47U;
 	config->dual_encoder.vernier_teeth = 48U;
-	config->dual_encoder.reduction_ratio = 1.0f;
 	config->dual_encoder.phase_error_limit = 0.03f;
 	config->dual_encoder.ambiguity_margin = 0.03f;
 	config->encoder_inverted = false;

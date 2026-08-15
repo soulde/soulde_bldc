@@ -17,7 +17,6 @@ typedef struct {
 	bool enabled;
 	uint16_t rotor_teeth;
 	uint16_t vernier_teeth;
-	float reduction_ratio;
 	float phase_error_limit;
 	float ambiguity_margin;
 	encoder_calibration_t encoder_a;

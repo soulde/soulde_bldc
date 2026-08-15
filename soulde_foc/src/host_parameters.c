@@ -69,7 +69,6 @@ void host_parameters_default(host_parameters_t *parameters) {
 	memset(&parameters->dual_encoder, 0, sizeof(parameters->dual_encoder));
 	parameters->dual_encoder.rotor_teeth = 47U;
 	parameters->dual_encoder.vernier_teeth = 48U;
-	parameters->dual_encoder.reduction_ratio = 1.0f;
 	parameters->dual_encoder.phase_error_limit = 0.03f;
 	parameters->dual_encoder.ambiguity_margin = 0.03f;
 	parameters->encoder_inverted = false;

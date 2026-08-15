@@ -172,7 +172,6 @@ int main(void) {
 	dual.enabled = true;
 	dual.rotor_teeth = 47U;
 	dual.vernier_teeth = 48U;
-	dual.reduction_ratio = 16.0f;
 	dual.phase_error_limit = 0.02f;
 	dual.ambiguity_margin = 0.05f;
 	float absolute_position = 0.0f;
@@ -352,7 +351,6 @@ int main(void) {
 	parameters.dual_encoder.enabled = true;
 	parameters.dual_encoder.rotor_teeth = 47U;
 	parameters.dual_encoder.vernier_teeth = 48U;
-	parameters.dual_encoder.reduction_ratio = 16.0f;
 	parameters.dual_encoder.encoder_a.calibrated = true;
 	parameters.dual_encoder.encoder_a.correction[3] = 0.03f;
 	assert(apply_host_parameters(&config, &parameters));
@@ -362,7 +360,6 @@ int main(void) {
 	assert(config.dual_encoder.enabled);
 	assert(config.dual_encoder.rotor_teeth == 47U);
 	assert(config.dual_encoder.vernier_teeth == 48U);
-	assert(near(config.dual_encoder.reduction_ratio, 16.0f));
 	assert(config.dual_encoder.encoder_a.calibrated);
 	assert(near(config.dual_encoder.encoder_a.correction[3], 0.03f));
 

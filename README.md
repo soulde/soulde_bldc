@@ -61,6 +61,12 @@ soulde_foc/soulde_foc/
 
 可以只包含聚合头 `soulde_foc/foc.h`，也可以单独包含某个功能模块头。
 
+详细文档：
+
+- [FOC 电流环流程](documentation/CURRENT_CONTROL_FLOW.md)
+- [功能 API](documentation/API.md)
+- [电机运行状态机](documentation/MOTOR_STATE_MACHINE.md)
+
 ## 上位机参数
 
 `host_parameters_t` 集中保存允许由上位机调整和持久化的控制参数。应用前会完整校验，只有全部
@@ -429,9 +435,12 @@ Hall 只接受六扇区中的相邻 `+1/-1` 跳变，按带符号的边沿周期
 `hall_invalid_transition_limit`，或运动状态下超过 `hall_transition_timeout` 没有边沿，会进入上述
 接管/故障流程。
 
-以下功能是**尚未迁移，但以后可以继续迁移**：
+以下诊断在当前硬件范围内**明确不实现**：
 
 - 相线断线、MOS 异常等更完整的诊断功能。
+
+双分流的第三相由另外两相重构，三相电流和恒为零；同时库没有相电压 ADC 或门驱故障寄存器
+接口，因此不能可靠区分相线断开和具体 MOS 异常。不要把现有相过流保护解释为这些诊断。
 
 ### 在线电阻、电感、磁链和传感器检测
 

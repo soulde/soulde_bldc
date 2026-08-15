@@ -88,9 +88,30 @@ static bool hall_sample_valid(const foc_t *foc, uint8_t *hall) {
 			foc->config.hall_table[*hall] <= 5;
 }
 
-static void process_sensor_start(foc_t *foc) {
+static void process_sensor_start(foc_t *foc, float dt) {
 	bool valid = false;
 	if (foc->config.angle_source == ANGLE_SOURCE_ENCODER) {
+		if (foc->config.encoder_index_required &&
+				!read_encoder_index_found()) {
+			if (foc->manager.start_state != START_ENCODER_INDEX_SEARCH) {
+				enter_start_state(foc, START_ENCODER_INDEX_SEARCH);
+			}
+			foc->manager.start_phase = normalize_phase(
+					foc->manager.start_phase +
+					foc->config.encoder_index_search_speed * dt);
+			foc->manager.start_speed =
+					foc->config.encoder_index_search_speed;
+			foc->state.id_set = 0.0f;
+			foc->state.iq_set = fminf(
+					foc->config.encoder_index_search_current,
+					foc->state.current_limit);
+			if (foc->manager.state_time >=
+					foc->config.encoder_index_search_timeout) {
+				trigger_fault(foc, FAULT_ENCODER_INVALID);
+			}
+			return;
+		}
+		foc->state.encoder_index_found = true;
 		valid = isfinite(read_position());
 	} else {
 		uint8_t hall = 0U;
@@ -439,7 +460,7 @@ void motor_process(foc_t *foc, float dt) {
 	case MOTOR_STARTING:
 		if (foc->config.angle_source == ANGLE_SOURCE_ENCODER ||
 				foc->config.angle_source == ANGLE_SOURCE_HALL) {
-			process_sensor_start(foc);
+			process_sensor_start(foc, dt);
 		} else if (foc->config.angle_source == ANGLE_SOURCE_SENSORLESS) {
 			process_sensorless_start(foc, dt);
 		} else if (foc->config.angle_source == ANGLE_SOURCE_HFI) {

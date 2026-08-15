@@ -127,6 +127,7 @@ float read_bus_voltage(void);
 float read_electrical_phase(void);
 float read_electrical_speed(void);
 float read_position(void);
+bool read_encoder_index_found(void);
 bool read_hall_state(uint8_t *state);
 void write_pwm_duty(const uint32_t duty[3], uint32_t period);
 void set_pwm_enabled(bool enable);
@@ -146,6 +147,10 @@ electrical_phase += encoder_electrical_offset;
 
 平台不需要另外提供编码器电角度接口。`read_hall_state()` 返回三路 Hall 组成的 `0..7` 状态，
 库使用上位机参数中的 `hall_table[8]` 转换为六个电气扇区；0、7 默认无效。
+
+增量编码器需要 index 时设置 `encoder_index_required=true`，并实现
+`read_encoder_index_found()`。启动阶段会用配置的搜索电流和电角速度开环旋转，找到 index 后
+才进入正常传感器验证；超过 `encoder_index_search_timeout` 会锁存编码器故障。
 
 `ANGLE_SOURCE_EXTERNAL` 使用 `read_electrical_phase()` 和 `read_electrical_speed()`；选择
 sensorless、encoder、Hall 或 HFI 后，电角度和电角速度由库内估算链路生成。
@@ -412,10 +417,20 @@ HFI 启动现已拆分为 `PRECHECK → SETTLE → SCAN → RESOLVE_POLARITY →
 硬件范围，否则不能假定这些能力存在。当前母线保护仅指母线电压过压/欠压，电流保护仅指
 低侧采样得到的电机相电流。
 
+### Encoder/Hall 运行诊断和 observer 接管
+
+传感器正常时，库持续检查 observer 磁链幅值以及 observer 与传感器的相位误差。连续通过
+`sensor_observer_validation_time` 后才设置 `sensor_observer_ready`。Encoder 机械角无效或运行期
+index 丢失、Hall 无效/边沿超时/非法跳变时，只有已验证的 observer 才能接管；否则锁存对应
+传感器故障。`sensor_observer_active` 可供应用诊断当前是否已经接管。
+
+Hall 只接受六扇区中的相邻 `+1/-1` 跳变，按带符号的边沿周期估算速度并在扇区内插值。低于
+`hall_interpolation_speed` 时直接使用扇区中心，避免换向时卡在错误的 60° 插值；非法跳变达到
+`hall_invalid_transition_limit`，或运动状态下超过 `hall_transition_timeout` 没有边沿，会进入上述
+接管/故障流程。
+
 以下功能是**尚未迁移，但以后可以继续迁移**：
 
-- Encoder 增量 index 搜索、运行期丢失诊断及 observer 接管验证；
-- Hall 运行期边沿插值、非法跳变诊断及 observer 接管验证；
 - 相线断线、MOS 异常等更完整的诊断功能。
 
 ### 在线电阻、电感、磁链和传感器检测

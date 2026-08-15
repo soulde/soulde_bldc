@@ -112,8 +112,18 @@ void foc_default_config(foc_config_t *config) {
 	config->motor_pole_pairs = 7U;
 	config->encoder_inverted = false;
 	config->encoder_electrical_offset = 0.0f;
+	config->encoder_index_required = false;
+	config->encoder_index_search_current = 5.0f;
+	config->encoder_index_search_speed = 20.0f;
+	config->encoder_index_search_timeout = 10.0f;
+	config->encoder_loss_timeout = 0.05f;
 	const int8_t hall_table[8] = {-1, 0, 4, 5, 2, 1, 3, -1};
 	memcpy(config->hall_table, hall_table, sizeof(hall_table));
+	config->hall_interpolation_speed = 50.0f;
+	config->hall_transition_timeout = 0.5f;
+	config->hall_invalid_transition_limit = 3U;
+	config->sensor_observer_validation_time = 0.05f;
+	config->sensor_observer_max_phase_error = 1.0f;
 	config->hfi_voltage = 3.0f;
 	config->hfi_mode = HFI_MODE_V5;
 	config->hfi_ambiguity = HFI_AMBIGUITY_SIX_VECTOR;
@@ -213,6 +223,12 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 		config->observer_gain, config->observer_pll_kp,
 		config->observer_pll_ki, config->sensorless_transition_speed,
 		config->encoder_electrical_offset, config->hfi_voltage,
+		config->encoder_index_search_current,
+		config->encoder_index_search_speed,
+		config->encoder_index_search_timeout, config->encoder_loss_timeout,
+		config->hall_interpolation_speed, config->hall_transition_timeout,
+		config->sensor_observer_validation_time,
+		config->sensor_observer_max_phase_error,
 		config->hfi_gain, config->hfi_max_error,
 		config->hfi_current_hysteresis,
 		config->stop_current_ramp, config->stop_current_threshold,
@@ -288,7 +304,18 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 			config->observer_pll_ki < 0.0f ||
 			config->sensorless_transition_speed <= 0.0f ||
 			config->motor_pole_pairs == 0U ||
+			config->encoder_index_search_current <= 0.0f ||
+			config->encoder_index_search_current > config->max_current ||
+			config->encoder_index_search_speed == 0.0f ||
+			config->encoder_index_search_timeout <= 0.0f ||
+			config->encoder_loss_timeout <= 0.0f ||
 			!hall_table_valid(config->hall_table) ||
+			config->hall_interpolation_speed < 0.0f ||
+			config->hall_transition_timeout <= 0.0f ||
+			config->hall_invalid_transition_limit == 0U ||
+			config->sensor_observer_validation_time <= 0.0f ||
+			config->sensor_observer_max_phase_error <= 0.0f ||
+			config->sensor_observer_max_phase_error > 3.14159265359f ||
 			config->hfi_voltage <= 0.0f ||
 			config->hfi_mode < HFI_MODE_V3 || config->hfi_mode > HFI_MODE_V5 ||
 			config->hfi_ambiguity < HFI_AMBIGUITY_SIX_VECTOR ||
@@ -384,6 +411,7 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 	foc->state.current_limit = config->max_current;
 	foc->state.observer_flux_alpha = config->motor_flux_linkage;
 	foc->state.observer_lambda = config->motor_flux_linkage;
+	foc->state.hall_previous_sector = -1;
 	foc->manager.state = MOTOR_CALIBRATING_OFFSETS;
 	write_pwm_duty(foc->state.duty, PWM_PERIOD_TICKS);
 	if (!calibrate_current_offsets(foc)) {
@@ -416,6 +444,7 @@ void foc_reset(foc_t *foc) {
 			MOTOR_FAULT_LATCHED;
 	foc->state.bus_voltage = config.min_bus_voltage;
 	foc->state.current_limit = config.max_current;
+	foc->state.hall_previous_sector = -1;
 	foc->state.observer_flux_alpha = config.motor_flux_linkage;
 	foc->state.observer_lambda = config.motor_flux_linkage;
 	foc->state.current_pair = CURRENT_PAIR_AB;

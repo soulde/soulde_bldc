@@ -142,9 +142,10 @@ void current_sample_isr(foc_t *foc, float dt) {
 			return;
 		}
 	}
-	bool starting_sensorless = foc->manager.state == MOTOR_STARTING &&
-			foc->config.angle_source == ANGLE_SOURCE_SENSORLESS;
-	if (starting_sensorless) {
+	bool starting_forced_phase = foc->manager.state == MOTOR_STARTING &&
+			(foc->config.angle_source == ANGLE_SOURCE_SENSORLESS ||
+			foc->manager.start_state == START_ENCODER_INDEX_SEARCH);
+	if (starting_forced_phase) {
 		foc->state.phase = foc->manager.start_state == START_OBSERVER_BLEND ?
 				blend_phase(foc->manager.start_phase,
 				foc->state.observer_phase, foc->manager.observer_blend) :

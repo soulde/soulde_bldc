@@ -23,6 +23,7 @@ static bool test_calibration_result;
 static fault_code_t test_notified_fault;
 static bool test_hall_valid;
 static uint8_t test_hall_state;
+static bool test_encoder_index_found;
 static uint32_t test_boot_magic;
 static bool test_boot_write_result;
 static bool test_reset_called;
@@ -79,6 +80,10 @@ float read_electrical_speed(void) {
 
 float read_position(void) {
 	return test_position;
+}
+
+bool read_encoder_index_found(void) {
+	return test_encoder_index_found;
 }
 
 bool read_hall_state(uint8_t *state) {
@@ -223,10 +228,46 @@ int main(void) {
 
 	estimator_foc.config.angle_source = ANGLE_SOURCE_HALL;
 	estimator_foc.state.observer_pll_speed = 0.0f;
+	estimator_foc.state.hall_previous_sector = -1;
 	test_hall_valid = true;
 	test_hall_state = 5U;
 	assert(update_rotor_estimation(&estimator_foc, 0.00005f));
 	assert(near(estimator_foc.state.phase, 1.04719755f));
+	test_hall_state = 1U;
+	estimator_foc.state.observer_pll_speed = -100.0f;
+	assert(update_rotor_estimation(&estimator_foc, 0.01f));
+	assert(estimator_foc.state.hall_edge_interval < 0.0f);
+	assert(!near(estimator_foc.state.phase, 1.04719755f));
+	test_hall_valid = false;
+	estimator_foc.state.sensor_observer_ready = true;
+	estimator_foc.state.observer_flux_alpha =
+			estimator_foc.config.motor_flux_linkage;
+	assert(update_rotor_estimation(&estimator_foc, 0.001f));
+	assert(estimator_foc.state.sensor_observer_active);
+
+	estimator_foc.config.angle_source = ANGLE_SOURCE_ENCODER;
+	estimator_foc.config.encoder_index_required = true;
+	estimator_foc.state.sensor_observer_ready = true;
+	test_encoder_index_found = false;
+	test_position = NAN;
+	assert(update_rotor_estimation(&estimator_foc, 0.001f));
+	assert(estimator_foc.state.sensor_observer_active);
+	test_encoder_index_found = true;
+	test_position = 0.2f;
+	assert(update_rotor_estimation(&estimator_foc, 0.001f));
+	assert(!estimator_foc.state.sensor_observer_active);
+
+	foc_t hall_fault_foc = {0};
+	foc_default_config(&hall_fault_foc.config);
+	hall_fault_foc.config.angle_source = ANGLE_SOURCE_HALL;
+	hall_fault_foc.config.hall_invalid_transition_limit = 1U;
+	hall_fault_foc.state.observer_lambda =
+			hall_fault_foc.config.motor_flux_linkage;
+	hall_fault_foc.state.hall_previous_sector = 0;
+	test_hall_valid = true;
+	test_hall_state = 2U;
+	assert(!update_rotor_estimation(&hall_fault_foc, 0.001f));
+	assert(hall_fault_foc.fault == FAULT_HALL_INVALID);
 	test_hall_valid = false;
 
 	estimator_foc.config.angle_source = ANGLE_SOURCE_SENSORLESS;
@@ -328,6 +369,28 @@ int main(void) {
 	motor_process(&tracking_foc, 0.001f);
 	motor_process(&tracking_foc, 0.001f);
 	assert(near(tracking_foc.state.current_offsets.adc1_a, 1000.04f));
+
+	foc_config_t index_config = config;
+	index_config.angle_source = ANGLE_SOURCE_ENCODER;
+	index_config.encoder_index_required = true;
+	index_config.sensor_start_samples = 1U;
+	foc_t index_foc;
+	test_encoder_index_found = false;
+	test_position = 0.0f;
+	assert(foc_init(&index_foc, &index_config));
+	set_current(&index_foc, 5.0f);
+	motor_process(&index_foc, 0.001f);
+	motor_process(&index_foc, 0.001f);
+	assert(index_foc.manager.start_state == START_ENCODER_INDEX_SEARCH);
+	assert(index_foc.state.iq_set > 0.0f);
+	float search_phase = index_foc.manager.start_phase;
+	motor_process(&index_foc, 0.001f);
+	assert(index_foc.manager.start_phase != search_phase);
+	test_encoder_index_found = true;
+	motor_process(&index_foc, 0.001f);
+	assert(get_motor_state(&index_foc) == MOTOR_ENABLED);
+	stop_motor(&index_foc);
+	process_stop(&index_foc);
 
 	foc_t foc;
 	assert(foc_init(&foc, &config));

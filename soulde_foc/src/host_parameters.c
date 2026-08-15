@@ -65,8 +65,18 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->motor_pole_pairs = 7U;
 	parameters->encoder_inverted = false;
 	parameters->encoder_electrical_offset = 0.0f;
+	parameters->encoder_index_required = false;
+	parameters->encoder_index_search_current = 5.0f;
+	parameters->encoder_index_search_speed = 20.0f;
+	parameters->encoder_index_search_timeout = 10.0f;
+	parameters->encoder_loss_timeout = 0.05f;
 	const int8_t hall_table[8] = {-1, 0, 4, 5, 2, 1, 3, -1};
 	memcpy(parameters->hall_table, hall_table, sizeof(hall_table));
+	parameters->hall_interpolation_speed = 50.0f;
+	parameters->hall_transition_timeout = 0.5f;
+	parameters->hall_invalid_transition_limit = 3U;
+	parameters->sensor_observer_validation_time = 0.05f;
+	parameters->sensor_observer_max_phase_error = 1.0f;
 	parameters->hfi_voltage = 3.0f;
 	parameters->hfi_mode = HFI_MODE_V5;
 	parameters->hfi_ambiguity = HFI_AMBIGUITY_SIX_VECTOR;
@@ -163,6 +173,14 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 		parameters->observer_pll_kp, parameters->observer_pll_ki,
 		parameters->sensorless_transition_speed,
 		parameters->encoder_electrical_offset, parameters->hfi_voltage,
+		parameters->encoder_index_search_current,
+		parameters->encoder_index_search_speed,
+		parameters->encoder_index_search_timeout,
+		parameters->encoder_loss_timeout,
+		parameters->hall_interpolation_speed,
+		parameters->hall_transition_timeout,
+		parameters->sensor_observer_validation_time,
+		parameters->sensor_observer_max_phase_error,
 		parameters->hfi_gain, parameters->hfi_max_error,
 		parameters->hfi_current_hysteresis,
 		parameters->stop_current_ramp, parameters->stop_current_threshold,
@@ -256,7 +274,18 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->observer_pll_ki >= 0.0f &&
 			parameters->sensorless_transition_speed > 0.0f &&
 			parameters->motor_pole_pairs > 0U &&
+			parameters->encoder_index_search_current > 0.0f &&
+			parameters->encoder_index_search_current <= parameters->max_current &&
+			parameters->encoder_index_search_speed != 0.0f &&
+			parameters->encoder_index_search_timeout > 0.0f &&
+			parameters->encoder_loss_timeout > 0.0f &&
 			hall_table_valid(parameters->hall_table) &&
+			parameters->hall_interpolation_speed >= 0.0f &&
+			parameters->hall_transition_timeout > 0.0f &&
+			parameters->hall_invalid_transition_limit > 0U &&
+			parameters->sensor_observer_validation_time > 0.0f &&
+			parameters->sensor_observer_max_phase_error > 0.0f &&
+			parameters->sensor_observer_max_phase_error <= 3.14159265359f &&
 			parameters->hfi_voltage > 0.0f &&
 			parameters->hfi_mode >= HFI_MODE_V3 &&
 			parameters->hfi_mode <= HFI_MODE_V5 &&
@@ -401,8 +430,23 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.motor_pole_pairs = parameters->motor_pole_pairs;
 	updated.encoder_inverted = parameters->encoder_inverted;
 	updated.encoder_electrical_offset = parameters->encoder_electrical_offset;
+	updated.encoder_index_required = parameters->encoder_index_required;
+	updated.encoder_index_search_current =
+			parameters->encoder_index_search_current;
+	updated.encoder_index_search_speed = parameters->encoder_index_search_speed;
+	updated.encoder_index_search_timeout =
+			parameters->encoder_index_search_timeout;
+	updated.encoder_loss_timeout = parameters->encoder_loss_timeout;
 	memcpy(updated.hall_table, parameters->hall_table,
 			sizeof(updated.hall_table));
+	updated.hall_interpolation_speed = parameters->hall_interpolation_speed;
+	updated.hall_transition_timeout = parameters->hall_transition_timeout;
+	updated.hall_invalid_transition_limit =
+			parameters->hall_invalid_transition_limit;
+	updated.sensor_observer_validation_time =
+			parameters->sensor_observer_validation_time;
+	updated.sensor_observer_max_phase_error =
+			parameters->sensor_observer_max_phase_error;
 	updated.hfi_voltage = parameters->hfi_voltage;
 	updated.hfi_mode = parameters->hfi_mode;
 	updated.hfi_ambiguity = parameters->hfi_ambiguity;

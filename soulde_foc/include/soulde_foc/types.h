@@ -62,6 +62,7 @@ typedef enum {
 typedef enum {
 	START_NONE = 0,
 	START_SENSOR_CHECK,
+	START_ENCODER_INDEX_SEARCH,
 	START_ALIGN,
 	START_OPENLOOP_RAMP,
 	START_OBSERVER_VALIDATE,
@@ -198,7 +199,17 @@ typedef struct {
 	uint16_t motor_pole_pairs;
 	bool encoder_inverted;
 	float encoder_electrical_offset;
+	bool encoder_index_required;
+	float encoder_index_search_current;
+	float encoder_index_search_speed;
+	float encoder_index_search_timeout;
+	float encoder_loss_timeout;
 	int8_t hall_table[8];
+	float hall_interpolation_speed;
+	float hall_transition_timeout;
+	uint16_t hall_invalid_transition_limit;
+	float sensor_observer_validation_time;
+	float sensor_observer_max_phase_error;
 	float hfi_voltage;
 	hfi_mode_t hfi_mode;
 	hfi_ambiguity_t hfi_ambiguity;
@@ -318,6 +329,16 @@ typedef struct {
 	float observer_i_beta_previous;
 	float observer_lambda;
 	float sensor_phase;
+	bool encoder_index_found;
+	float sensor_invalid_time;
+	float sensor_observer_valid_time;
+	bool sensor_observer_ready;
+	bool sensor_observer_active;
+	float hall_phase;
+	float hall_edge_time;
+	float hall_edge_interval;
+	int8_t hall_previous_sector;
+	uint16_t hall_invalid_transitions;
 	float hfi_angle;
 	float hfi_response[32];
 	float hfi_previous_current;

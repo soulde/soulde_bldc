@@ -48,7 +48,17 @@ typedef struct {
 	uint16_t motor_pole_pairs;
 	bool encoder_inverted;
 	float encoder_electrical_offset;
+	bool encoder_index_required;
+	float encoder_index_search_current;
+	float encoder_index_search_speed;
+	float encoder_index_search_timeout;
+	float encoder_loss_timeout;
 	int8_t hall_table[8];
+	float hall_interpolation_speed;
+	float hall_transition_timeout;
+	uint16_t hall_invalid_transition_limit;
+	float sensor_observer_validation_time;
+	float sensor_observer_max_phase_error;
 	float hfi_voltage;
 	hfi_mode_t hfi_mode;
 	hfi_ambiguity_t hfi_ambiguity;

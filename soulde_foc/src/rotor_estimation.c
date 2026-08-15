@@ -161,6 +161,152 @@ static void run_pll(foc_t *foc, float phase, float dt) {
 	state->observer_pll_speed += foc->config.observer_pll_ki * error * dt;
 }
 
+static bool observer_signal_valid(const foc_t *foc) {
+	float magnitude = hypotf(foc->state.observer_flux_alpha,
+			foc->state.observer_flux_beta);
+	return isfinite(magnitude) && magnitude >= foc->config.motor_flux_linkage *
+			foc->config.observer_flux_min_ratio;
+}
+
+static void validate_sensor_observer(foc_t *foc, float sensor_phase, float dt) {
+	bool valid = observer_signal_valid(foc) &&
+			fabsf(phase_error(foc->state.observer_phase, sensor_phase)) <=
+			foc->config.sensor_observer_max_phase_error;
+	foc->state.sensor_observer_valid_time = valid ?
+			foc->state.sensor_observer_valid_time + dt : 0.0f;
+	if (foc->state.sensor_observer_valid_time >=
+			foc->config.sensor_observer_validation_time) {
+		foc->state.sensor_observer_ready = true;
+	}
+}
+
+static bool update_encoder_phase(foc_t *foc, float dt, float *phase) {
+	float mechanical = read_position();
+	bool index_found = !foc->config.encoder_index_required ||
+			read_encoder_index_found();
+	foc->state.encoder_index_found = index_found;
+	if (!isfinite(mechanical) || !index_found) {
+		foc->state.sensor_invalid_time += dt;
+		if (foc->state.sensor_observer_ready && observer_signal_valid(foc)) {
+			foc->state.sensor_observer_active = true;
+			*phase = foc->state.observer_phase;
+			return true;
+		}
+		if (foc->state.sensor_invalid_time >= foc->config.encoder_loss_timeout) {
+			trigger_fault(foc, FAULT_ENCODER_INVALID);
+			return false;
+		}
+		*phase = foc->state.sensor_phase;
+		return true;
+	}
+
+	foc->state.sensor_invalid_time = 0.0f;
+	if (foc->config.encoder_inverted) {
+		mechanical = -mechanical;
+	}
+	foc->state.sensor_phase = normalize_phase(mechanical *
+			(float)foc->config.motor_pole_pairs +
+			foc->config.encoder_electrical_offset);
+	validate_sensor_observer(foc, foc->state.sensor_phase, dt);
+	foc->state.sensor_observer_active = false;
+	*phase = blend_phase(foc->state.sensor_phase, foc->state.observer_phase,
+			fminf(1.0f, fabsf(foc->state.observer_pll_speed) /
+			foc->config.sensorless_transition_speed));
+	return true;
+}
+
+static int hall_step(int current, int previous) {
+	int difference = current - previous;
+	if (difference > 3) {
+		difference -= 6;
+	} else if (difference < -3) {
+		difference += 6;
+	}
+	return difference;
+}
+
+static bool update_hall_phase(foc_t *foc, float dt, float *phase) {
+	foc_state_data_t *state = &foc->state;
+	state->hall_edge_time += dt;
+	uint8_t hall = 0U;
+	bool sample_valid = read_hall_state(&hall) && hall < 8U &&
+			foc->config.hall_table[hall] >= 0 &&
+			foc->config.hall_table[hall] <= 5;
+	if (sample_valid) {
+		int sector = foc->config.hall_table[hall];
+		float center = (float)sector * PI / 3.0f;
+		if (state->hall_previous_sector < 0) {
+			state->hall_previous_sector = (int8_t)sector;
+			state->hall_phase = center;
+			state->hall_edge_interval = 0.0f;
+			state->hall_edge_time = 0.0f;
+		} else if (sector != state->hall_previous_sector) {
+			int step = hall_step(sector, state->hall_previous_sector);
+			if (step == 1 || step == -1) {
+				state->hall_edge_interval = copysignf(state->hall_edge_time,
+						(float)step);
+				state->hall_edge_time = 0.0f;
+				state->hall_phase = normalize_phase(center -
+						(float)step * PI / 6.0f);
+				state->hall_previous_sector = (int8_t)sector;
+				state->hall_invalid_transitions = 0U;
+			} else if (state->hall_invalid_transitions < UINT16_MAX) {
+				state->hall_invalid_transitions++;
+			}
+		}
+		state->sensor_phase = center;
+	}
+
+	if (sample_valid) {
+		state->sensor_invalid_time = 0.0f;
+	} else {
+		state->sensor_invalid_time += dt;
+	}
+	bool transition_lost = fabsf(state->observer_pll_speed) >=
+			foc->config.hall_interpolation_speed &&
+			state->hall_edge_time >= foc->config.hall_transition_timeout;
+	bool failed = (!sample_valid && state->sensor_invalid_time >=
+			foc->config.hall_transition_timeout) || transition_lost ||
+			state->hall_invalid_transitions >=
+			foc->config.hall_invalid_transition_limit;
+	if (failed) {
+		if (state->sensor_observer_ready && observer_signal_valid(foc)) {
+			state->sensor_observer_active = true;
+			*phase = state->observer_phase;
+			return true;
+		}
+		trigger_fault(foc, FAULT_HALL_INVALID);
+		return false;
+	}
+	if (!sample_valid) {
+		bool takeover = state->sensor_observer_ready &&
+				observer_signal_valid(foc);
+		*phase = takeover ? state->observer_phase : state->hall_phase;
+		state->sensor_observer_active = takeover;
+		return true;
+	}
+
+	float speed = state->hall_edge_interval != 0.0f ?
+			(PI / 3.0f) / state->hall_edge_interval : 0.0f;
+	if (fabsf(speed) < foc->config.hall_interpolation_speed) {
+		state->hall_phase = state->sensor_phase;
+	} else {
+		float error = phase_error(state->sensor_phase, state->hall_phase);
+		if (fabsf(error) < PI / 6.0f ||
+				copysignf(1.0f, error) != copysignf(1.0f, speed)) {
+			state->hall_phase = normalize_phase(state->hall_phase + speed * dt);
+		} else {
+			state->hall_phase = normalize_phase(state->hall_phase + error * 0.01f);
+		}
+	}
+	validate_sensor_observer(foc, state->hall_phase, dt);
+	state->sensor_observer_active = false;
+	*phase = blend_phase(state->hall_phase, state->observer_phase,
+			fminf(1.0f, fabsf(state->observer_pll_speed) /
+			foc->config.sensorless_transition_speed));
+	return true;
+}
+
 static void finish_hfi_scan(foc_t *foc) {
 	foc_state_data_t *state = &foc->state;
 	float real1 = 0.0f;
@@ -266,35 +412,17 @@ bool update_rotor_estimation(foc_t *foc, float dt) {
 	update_observer(foc, dt);
 	process_hfi_response(foc, dt);
 	float selected_phase = foc->state.observer_phase;
-	float sensor_phase;
 	switch (foc->config.angle_source) {
 	case ANGLE_SOURCE_ENCODER:
-		sensor_phase = read_position();
-		if (foc->config.encoder_inverted) {
-			sensor_phase = -sensor_phase;
-		}
-		sensor_phase = sensor_phase * (float)foc->config.motor_pole_pairs +
-				foc->config.encoder_electrical_offset;
-		foc->state.sensor_phase = normalize_phase(sensor_phase);
-		selected_phase = blend_phase(foc->state.sensor_phase,
-				foc->state.observer_phase, fminf(1.0f,
-				fabsf(foc->state.observer_pll_speed) /
-				foc->config.sensorless_transition_speed));
-		break;
-	case ANGLE_SOURCE_HALL: {
-		uint8_t hall;
-		if (!read_hall_state(&hall) || hall > 7U ||
-				foc->config.hall_table[hall] < 0 ||
-				foc->config.hall_table[hall] > 5) {
+		if (!update_encoder_phase(foc, dt, &selected_phase)) {
 			return false;
 		}
-		foc->state.sensor_phase = (float)foc->config.hall_table[hall] * PI / 3.0f;
-		selected_phase = blend_phase(foc->state.sensor_phase,
-				foc->state.observer_phase, fminf(1.0f,
-				fabsf(foc->state.observer_pll_speed) /
-				foc->config.sensorless_transition_speed));
 		break;
-	}
+	case ANGLE_SOURCE_HALL:
+		if (!update_hall_phase(foc, dt, &selected_phase)) {
+			return false;
+		}
+		break;
 	case ANGLE_SOURCE_HFI:
 		if (foc->state.hfi_ready &&
 				foc->manager.hfi_observer_blend < 1.0f) {

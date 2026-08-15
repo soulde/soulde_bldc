@@ -22,6 +22,7 @@ float read_bus_voltage(void);
 float read_electrical_phase(void);
 float read_electrical_speed(void);
 float read_position(void);
+bool read_encoder_index_found(void);
 bool read_hall_state(uint8_t *state);
 void write_pwm_duty(const uint32_t duty[3], uint32_t period);
 void set_pwm_enabled(bool enable);

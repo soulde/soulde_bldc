@@ -159,6 +159,35 @@ static void process_stop(foc_t *foc) {
 }
 
 int main(void) {
+	can_frame_t can_frame = {0};
+	can_frame.id = 7U | ((uint32_t)CAN_COMMAND_SET_CURRENT << 6U);
+	can_frame.id_format = CAN_ID_STANDARD;
+	can_frame.frame_format = CAN_FRAME_CLASSIC;
+	can_frame.data_length = 4U;
+	can_frame.data[0] = 0x12U;
+	can_packet_t can_packet;
+	assert(can_unpack_frame(&can_frame, 7U, &can_packet));
+	assert(can_packet.command == CAN_COMMAND_SET_CURRENT);
+	assert(can_packet.destination_id == 7U);
+	assert(!can_packet.broadcast);
+	assert(can_packet.payload_length == 4U);
+	assert(can_packet.payload[0] == 0x12U);
+	assert(!can_unpack_frame(&can_frame, 8U, &can_packet));
+	can_frame.id = CAN_BROADCAST_NODE_ID |
+			((uint32_t)CAN_COMMAND_PING << 6U);
+	can_frame.frame_format = CAN_FRAME_FD;
+	can_frame.bit_rate_switch = true;
+	can_frame.data_length = 64U;
+	assert(can_unpack_frame(&can_frame, 8U, &can_packet));
+	assert(can_packet.broadcast);
+	assert(can_packet.fd_frame);
+	assert(can_packet.bit_rate_switch);
+	can_frame.id |= 1U << 11U;
+	assert(!can_unpack_frame(&can_frame, 8U, &can_packet));
+	can_frame.id &= 0x7FFU;
+	can_frame.frame_format = CAN_FRAME_CLASSIC;
+	assert(!can_unpack_frame(&can_frame, 8U, &can_packet));
+
 	encoder_calibration_t calibration = {0};
 	calibration.calibrated = true;
 	calibration.correction[0] = 0.1f;
@@ -183,6 +212,16 @@ int main(void) {
 	assert(near(absolute_position, input_position));
 	assert(!decode_absolute_position(&dual, encoder_a, encoder_b + 0.04f,
 			&absolute_position));
+	dual_encoder_config_t invalid_dual = dual;
+	invalid_dual.rotor_teeth = 0U;
+	assert(!dual_encoder_config_valid(&invalid_dual));
+	assert(!decode_absolute_position(&invalid_dual, encoder_a, encoder_b,
+			&absolute_position));
+	invalid_dual = dual;
+	invalid_dual.encoder_a.calibrated = true;
+	invalid_dual.encoder_a.correction[0] = NAN;
+	assert(!dual_encoder_config_valid(&invalid_dual));
+	assert(!decode_absolute_position(&dual, encoder_a, encoder_b, NULL));
 
 	uint32_t pair_duty[3] = {900U, 700U, 100U};
 	assert(select_current_pair(pair_duty) == CURRENT_PAIR_AB);
@@ -348,6 +387,10 @@ int main(void) {
 	parameters.mit_position_kp = 0.2f;
 	parameters.mit_velocity_kd = 0.003f;
 	parameters.gear_ratio = 5.0f;
+	parameters.can.node_id = 7U;
+	parameters.can.fd_enabled = true;
+	parameters.can.data_baud_rate = CAN_BAUD_RATE_4M;
+	parameters.can.bit_rate_switch = true;
 	parameters.dual_encoder.enabled = true;
 	parameters.dual_encoder.rotor_teeth = 47U;
 	parameters.dual_encoder.vernier_teeth = 48U;
@@ -357,11 +400,28 @@ int main(void) {
 	assert(near(config.mit_position_kp, 0.2f));
 	assert(near(config.mit_velocity_kd, 0.003f));
 	assert(near(config.gear_ratio, 5.0f));
+	assert(config.can.node_id == 7U);
+	assert(config.can.fd_enabled);
+	assert(config.can.data_baud_rate == CAN_BAUD_RATE_4M);
+	assert(config.can.bit_rate_switch);
 	assert(config.dual_encoder.enabled);
 	assert(config.dual_encoder.rotor_teeth == 47U);
 	assert(config.dual_encoder.vernier_teeth == 48U);
 	assert(config.dual_encoder.encoder_a.calibrated);
 	assert(near(config.dual_encoder.encoder_a.correction[3], 0.03f));
+	host_parameters_t invalid_parameters = parameters;
+	invalid_parameters.dual_encoder.vernier_teeth = 0U;
+	assert(!host_parameters_validate(&invalid_parameters));
+	assert(!apply_host_parameters(&config, &invalid_parameters));
+	invalid_parameters = parameters;
+	invalid_parameters.can.nominal_baud_rate = CAN_BAUD_RATE_2M;
+	assert(!host_parameters_validate(&invalid_parameters));
+	invalid_parameters = parameters;
+	invalid_parameters.can.node_id = CAN_BROADCAST_NODE_ID;
+	assert(!host_parameters_validate(&invalid_parameters));
+	invalid_parameters = parameters;
+	invalid_parameters.can.fd_enabled = false;
+	assert(!host_parameters_validate(&invalid_parameters));
 
 	foc_config_t startup_config;
 	foc_default_config(&startup_config);
@@ -383,6 +443,9 @@ int main(void) {
 			input_position + 0.1f));
 	assert(near(startup_foc.state.output_position,
 			(input_position + 0.1f) / 16.0f));
+	foc_config_t invalid_startup_config = startup_config;
+	invalid_startup_config.dual_encoder.phase_error_limit = NAN;
+	assert(!foc_init(&startup_foc, &invalid_startup_config));
 	config.dual_encoder.enabled = false;
 	parameters.max_duty = 2.0f;
 	assert(!apply_host_parameters(&config, &parameters));

@@ -8,6 +8,7 @@ add_library(soulde_foc STATIC
 	src/foc.c
 	src/host_parameters.c
 	src/app.c
+	src/can_protocol.c
 	src/current_control.c
 	src/current_reference.c
 	src/current_sample.c

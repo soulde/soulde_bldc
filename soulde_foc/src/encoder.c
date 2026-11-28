@@ -26,6 +26,34 @@ static uint16_t greatest_common_divisor(uint16_t first, uint16_t second) {
 	return first;
 }
 
+static bool calibration_valid(const encoder_calibration_t *calibration) {
+	if (!isfinite(calibration->offset)) {
+		return false;
+	}
+	if (!calibration->calibrated) {
+		return true;
+	}
+	for (uint32_t i = 0U; i < ENCODER_CORRECTION_TABLE_SIZE; ++i) {
+		if (!isfinite(calibration->correction[i])) {
+			return false;
+		}
+	}
+	return true;
+}
+
+bool dual_encoder_config_valid(const dual_encoder_config_t *config) {
+	return config != NULL && config->rotor_teeth > 0U &&
+			config->vernier_teeth > 0U &&
+			isfinite(config->phase_error_limit) &&
+			config->phase_error_limit > 0.0f &&
+			config->phase_error_limit <= PI &&
+			isfinite(config->ambiguity_margin) &&
+			config->ambiguity_margin > 0.0f &&
+			config->ambiguity_margin <= PI &&
+			calibration_valid(&config->encoder_a) &&
+			calibration_valid(&config->encoder_b);
+}
+
 float correct_encoder_position(const encoder_calibration_t *calibration,
 		float position) {
 	float raw = normalize_position(position);
@@ -48,7 +76,8 @@ float correct_encoder_position(const encoder_calibration_t *calibration,
 
 bool decode_absolute_position(const dual_encoder_config_t *config,
 		float encoder_a, float encoder_b, float *position) {
-	if (!isfinite(encoder_a) || !isfinite(encoder_b)) {
+	if (!dual_encoder_config_valid(config) || position == NULL ||
+			!isfinite(encoder_a) || !isfinite(encoder_b)) {
 		return false;
 	}
 	float first = correct_encoder_position(&config->encoder_a, encoder_a);

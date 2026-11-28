@@ -1,4 +1,6 @@
 #include "soulde_foc/host_parameters.h"
+#include "soulde_foc/can_protocol.h"
+#include "soulde_foc/encoder.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -66,6 +68,11 @@ void host_parameters_default(host_parameters_t *parameters) {
 	parameters->sensorless_transition_speed = 1500.0f;
 	parameters->motor_pole_pairs = 7U;
 	parameters->gear_ratio = 1.0f;
+	parameters->can.node_id = 1U;
+	parameters->can.nominal_baud_rate = CAN_BAUD_RATE_500K;
+	parameters->can.fd_enabled = false;
+	parameters->can.data_baud_rate = CAN_BAUD_RATE_2M;
+	parameters->can.bit_rate_switch = false;
 	memset(&parameters->dual_encoder, 0, sizeof(parameters->dual_encoder));
 	parameters->dual_encoder.rotor_teeth = 47U;
 	parameters->dual_encoder.vernier_teeth = 48U;
@@ -286,6 +293,9 @@ bool host_parameters_validate(const host_parameters_t *parameters) {
 			parameters->observer_pll_ki >= 0.0f &&
 			parameters->sensorless_transition_speed > 0.0f &&
 			parameters->motor_pole_pairs > 0U && parameters->gear_ratio > 0.0f &&
+			can_config_valid(&parameters->can) &&
+			(!parameters->dual_encoder.enabled ||
+			dual_encoder_config_valid(&parameters->dual_encoder)) &&
 			parameters->encoder_index_search_current > 0.0f &&
 			parameters->encoder_index_search_current <= parameters->max_current &&
 			parameters->encoder_index_search_speed != 0.0f &&
@@ -443,6 +453,7 @@ bool apply_host_parameters(foc_config_t *config,
 	updated.sensorless_transition_speed = parameters->sensorless_transition_speed;
 	updated.motor_pole_pairs = parameters->motor_pole_pairs;
 	updated.gear_ratio = parameters->gear_ratio;
+	updated.can = parameters->can;
 	updated.dual_encoder = parameters->dual_encoder;
 	updated.encoder_inverted = parameters->encoder_inverted;
 	updated.encoder_electrical_offset = parameters->encoder_electrical_offset;

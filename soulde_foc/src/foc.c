@@ -1,4 +1,5 @@
 #include "soulde_foc/foc.h"
+#include "soulde_foc/can_protocol.h"
 #include "soulde_foc/encoder.h"
 #include "soulde_foc/platform.h"
 
@@ -114,6 +115,11 @@ void foc_default_config(foc_config_t *config) {
 	config->sensorless_transition_speed = 1500.0f;
 	config->motor_pole_pairs = 7U;
 	config->gear_ratio = 1.0f;
+	config->can.node_id = 1U;
+	config->can.nominal_baud_rate = CAN_BAUD_RATE_500K;
+	config->can.fd_enabled = false;
+	config->can.data_baud_rate = CAN_BAUD_RATE_2M;
+	config->can.bit_rate_switch = false;
 	config->dual_encoder.rotor_teeth = 47U;
 	config->dual_encoder.vernier_teeth = 48U;
 	config->dual_encoder.phase_error_limit = 0.03f;
@@ -316,6 +322,9 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 			config->observer_pll_ki < 0.0f ||
 			config->sensorless_transition_speed <= 0.0f ||
 			config->motor_pole_pairs == 0U || config->gear_ratio <= 0.0f ||
+			!can_config_valid(&config->can) ||
+			(config->dual_encoder.enabled &&
+			!dual_encoder_config_valid(&config->dual_encoder)) ||
 			config->encoder_index_search_current <= 0.0f ||
 			config->encoder_index_search_current > config->max_current ||
 			config->encoder_index_search_speed == 0.0f ||

@@ -15,6 +15,7 @@ void foc_reset(foc_t *foc);
 
 /* Module APIs are included here so this remains the single aggregate header. */
 #include "app.h"
+#include "can_protocol.h"
 #include "current_control.h"
 #include "current_reference.h"
 #include "current_sample.h"

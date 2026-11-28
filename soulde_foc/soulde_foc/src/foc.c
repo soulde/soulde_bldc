@@ -1,4 +1,6 @@
 #include "soulde_foc/foc.h"
+#include "soulde_foc/can_protocol.h"
+#include "soulde_foc/encoder.h"
 #include "soulde_foc/platform.h"
 
 #include <math.h>
@@ -113,6 +115,15 @@ void foc_default_config(foc_config_t *config) {
 	config->sensorless_transition_speed = 1500.0f;
 	config->motor_pole_pairs = 7U;
 	config->gear_ratio = 1.0f;
+	config->can.node_id = 1U;
+	config->can.nominal_baud_rate = CAN_BAUD_RATE_500K;
+	config->can.fd_enabled = false;
+	config->can.data_baud_rate = CAN_BAUD_RATE_2M;
+	config->can.bit_rate_switch = false;
+	config->dual_encoder.rotor_teeth = 47U;
+	config->dual_encoder.vernier_teeth = 48U;
+	config->dual_encoder.phase_error_limit = 0.03f;
+	config->dual_encoder.ambiguity_margin = 0.03f;
 	config->encoder_inverted = false;
 	config->encoder_electrical_offset = 0.0f;
 	config->encoder_index_required = false;
@@ -311,6 +322,9 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 			config->observer_pll_ki < 0.0f ||
 			config->sensorless_transition_speed <= 0.0f ||
 			config->motor_pole_pairs == 0U || config->gear_ratio <= 0.0f ||
+			!can_config_valid(&config->can) ||
+			(config->dual_encoder.enabled &&
+			!dual_encoder_config_valid(&config->dual_encoder)) ||
 			config->encoder_index_search_current <= 0.0f ||
 			config->encoder_index_search_current > config->max_current ||
 			config->encoder_index_search_speed == 0.0f ||
@@ -420,6 +434,26 @@ bool foc_init(foc_t *foc, const foc_config_t *config) {
 	foc->state.observer_lambda = config->motor_flux_linkage;
 	foc->state.hall_previous_sector = -1;
 	foc->manager.state = MOTOR_CALIBRATING_OFFSETS;
+	if (config->dual_encoder.enabled) {
+		float encoder_a = read_position();
+		float encoder_b = read_secondary_position();
+		float absolute_position;
+		if (!decode_absolute_position(&config->dual_encoder, encoder_a,
+				encoder_b, &absolute_position)) {
+			foc->fault = FAULT_ENCODER_INVALID;
+			foc->manager.state = MOTOR_UNINITIALIZED;
+			notify_fault(foc->fault);
+			return false;
+		}
+		float corrected_a = correct_encoder_position(
+				&config->dual_encoder.encoder_a, encoder_a);
+		foc->state.position = corrected_a;
+		foc->state.mechanical_position_valid = true;
+		foc->state.mechanical_position_initialized = true;
+		foc->state.mechanical_position_previous = corrected_a;
+		foc->state.mechanical_position_accumulated = absolute_position;
+		foc->state.output_position = absolute_position / config->gear_ratio;
+	}
 	write_pwm_duty(foc->state.duty, PWM_PERIOD_TICKS);
 	if (!calibrate_current_offsets(foc)) {
 		set_pwm_enabled(false);

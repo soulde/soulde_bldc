@@ -128,6 +128,29 @@ if (host_parameters_validate(&parameters)) {
 的可调项都位于 `host_parameters_t`，`set_current()`、`set_speed()`、
 `set_runtime_current_limit()` 等只属于本次运行命令。
 
+CAN 配置同样属于持久化参数。`can.nominal_baud_rate` 用于经典 CAN 和 CAN FD 仲裁域；启用
+`can.fd_enabled` 后，`can.data_baud_rate` 配置数据域，`can.bit_rate_switch` 控制 BRS。默认节点
+ID 为 1，仲裁域 500 kbit/s；CAN FD 默认关闭，预置数据域为 2 Mbit/s。
+
+## CAN/CAN FD 协议边界
+
+平台负责 CAN/FDCAN 外设初始化、过滤器、收发中断以及取得原始帧。接收路径把原始帧转换为
+`can_frame_t`，再调用库内解包函数；库不轮询外设，也没有 `read_can_frame()` 平台接口：
+
+```c
+can_frame_t frame;
+/* Fill frame from the platform CAN/FDCAN receive callback. */
+can_packet_t packet;
+if (can_unpack_frame(&frame, config.can.node_id, &packet)) {
+	/* Command payload decoding and dispatch are intentionally not implemented. */
+}
+```
+
+当前协议使用 11 位标准 ID：`[5:0]` 目标节点、`[10:6]` 指令。指令空间为 0～31；普通
+节点为 0～62，目标 63 表示广播。经典 CAN 最大载荷 8 字节，CAN FD 最大 64 字节并支持 BRS。
+`can_command_t` 已为电机控制、状态、参数、检测和 Boot 指令分配稳定编号；各指令 payload
+格式与执行逻辑留待后续实现。
+
 在线检测的 `persist_detected_parameters()` 也由应用实现。它应按 `valid_fields` 把候选结果
 合并进自己的 `host_parameters_t` 并保存；weak 默认实现返回 `false`，因此未接入存储时检测
 不会被错误标记为成功。

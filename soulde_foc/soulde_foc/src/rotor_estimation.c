@@ -1,4 +1,5 @@
 #include "soulde_foc/rotor_estimation.h"
+#include "soulde_foc/encoder.h"
 #include "soulde_foc/modulation.h"
 #include "soulde_foc/platform.h"
 #include "soulde_foc/platform_config.h"
@@ -202,6 +203,8 @@ static bool update_encoder_phase(foc_t *foc, float dt, float *phase) {
 	}
 
 	foc->state.sensor_invalid_time = 0.0f;
+	mechanical = correct_encoder_position(
+			&foc->config.dual_encoder.encoder_a, mechanical);
 	foc->state.position = mechanical;
 	foc->state.mechanical_position_valid = true;
 	if (foc->config.encoder_inverted) {

@@ -4,6 +4,44 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#define ENCODER_CORRECTION_TABLE_SIZE 64U
+
+typedef struct {
+	bool calibrated;
+	bool inverted;
+	float offset;
+	float correction[ENCODER_CORRECTION_TABLE_SIZE];
+} encoder_calibration_t;
+
+typedef struct {
+	bool enabled;
+	uint16_t rotor_teeth;
+	uint16_t vernier_teeth;
+	float phase_error_limit;
+	float ambiguity_margin;
+	encoder_calibration_t encoder_a;
+	encoder_calibration_t encoder_b;
+} dual_encoder_config_t;
+
+typedef enum {
+	CAN_BAUD_RATE_125K = 125000,
+	CAN_BAUD_RATE_250K = 250000,
+	CAN_BAUD_RATE_500K = 500000,
+	CAN_BAUD_RATE_1M = 1000000,
+	CAN_BAUD_RATE_2M = 2000000,
+	CAN_BAUD_RATE_4M = 4000000,
+	CAN_BAUD_RATE_5M = 5000000,
+	CAN_BAUD_RATE_8M = 8000000
+} can_baud_rate_t;
+
+typedef struct {
+	uint8_t node_id;
+	can_baud_rate_t nominal_baud_rate;
+	bool fd_enabled;
+	can_baud_rate_t data_baud_rate;
+	bool bit_rate_switch;
+} can_config_t;
+
 typedef enum {
 	DECOUPLING_DISABLED = 0,
 	DECOUPLING_CROSS,
@@ -201,6 +239,8 @@ typedef struct {
 	float sensorless_transition_speed;
 	uint16_t motor_pole_pairs;
 	float gear_ratio;
+	can_config_t can;
+	dual_encoder_config_t dual_encoder;
 	bool encoder_inverted;
 	float encoder_electrical_offset;
 	bool encoder_index_required;

@@ -48,6 +48,10 @@ SOULDE_FOC_WEAK float read_position(void) {
 	return 0.0f;
 }
 
+SOULDE_FOC_WEAK float read_secondary_position(void) {
+	return 0.0f;
+}
+
 SOULDE_FOC_WEAK bool read_encoder_index_found(void) {
 	return false;
 }

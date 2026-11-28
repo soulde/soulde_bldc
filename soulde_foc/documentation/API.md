@@ -60,6 +60,19 @@ bool clear_fault(foc_t *foc);
 输出轴状态直接从 `foc.state` 读取：`output_position` 为累计 rad，`output_velocity` 为 rad/s，
 `output_torque` 为基于实时 d/q 电流估算的 N·m。减速器按理想刚性、无损模型处理。
 
+## CAN/CAN FD 解包
+
+```c
+bool can_baud_rate_valid(can_baud_rate_t baud_rate, bool data_phase);
+bool can_config_valid(const can_config_t *config);
+bool can_unpack_frame(const can_frame_t *frame, uint8_t local_node_id,
+		can_packet_t *packet);
+```
+
+平台 CAN/FDCAN 驱动负责获取帧并填充 `can_frame_t`。库只接受 11 位标准帧，解析目标节点、
+`can_command_t` 和最多 64 字节的载荷视图。当前不解码各指令 payload，也不执行控制命令。
+ID 布局为 `destination[5:0] | command[10:6]`，节点 63 为广播。
+
 ## 在线检测
 
 ```c

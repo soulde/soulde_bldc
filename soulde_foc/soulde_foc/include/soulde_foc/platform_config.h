@@ -1,0 +1,47 @@
+#ifndef SOULDE_FOC_PLATFORM_CONFIG_H
+#define SOULDE_FOC_PLATFORM_CONFIG_H
+
+/* Board projects should override these macros with target-specific values. */
+#ifndef V_REG
+#define V_REG 3.3f
+#endif
+#ifndef ADC_MAX_VALUE
+#define ADC_MAX_VALUE 4095.0f
+#endif
+#ifndef CURRENT_SHUNT_RES
+#define CURRENT_SHUNT_RES 0.0005f
+#endif
+#ifndef CURRENT_AMP_GAIN
+#define CURRENT_AMP_GAIN 20.0f
+#endif
+#ifndef PWM_FREQUENCY
+#define PWM_FREQUENCY 25000UL
+#endif
+#ifndef PWM_TIMER_CLOCK
+#define PWM_TIMER_CLOCK 168000000UL
+#endif
+#ifndef PWM_DEADTIME_NS
+#define PWM_DEADTIME_NS 500.0f
+#endif
+#ifndef CURRENT_OFFSET_CALIBRATION_SAMPLES
+#define CURRENT_OFFSET_CALIBRATION_SAMPLES 1000UL
+#endif
+#ifndef CURRENT_OFFSET_DISCARD_SAMPLES
+#define CURRENT_OFFSET_DISCARD_SAMPLES 10UL
+#endif
+#ifndef CURRENT_OFFSET_SETTLE_US
+#define CURRENT_OFFSET_SETTLE_US 1000UL
+#endif
+
+#if CURRENT_OFFSET_CALIBRATION_SAMPLES == 0
+#error "CURRENT_OFFSET_CALIBRATION_SAMPLES must be greater than zero"
+#endif
+
+#define CURRENT_SCALE \
+		((V_REG / ADC_MAX_VALUE) / (CURRENT_SHUNT_RES * CURRENT_AMP_GAIN))
+
+/* VESC-compatible period for a center-aligned PWM timer. */
+#define PWM_PERIOD_TICKS (PWM_TIMER_CLOCK / PWM_FREQUENCY)
+#define PWM_DEADTIME_SECONDS (PWM_DEADTIME_NS * 1.0e-9f)
+
+#endif
